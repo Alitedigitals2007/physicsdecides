@@ -8,6 +8,7 @@ import Dashboard from './pages/Dashboard';
 import Elections from './pages/Elections';
 import ElectionNew from './pages/ElectionNew';
 import ElectionDetail from './pages/ElectionDetail';
+import Home from './pages/Home';
 import Positions from './pages/Positions';
 import Candidates from './pages/Candidates';
 import Voters from './pages/Voters';
@@ -52,9 +53,9 @@ export default function App() {
             <Route path="/verify" element={<VerifyBallot />} />
             <Route path="/public" element={<PublicElections />} />
             <Route path="/public/:id" element={<PublicElection />} />
-            <Route element={<ProtectedRoute />}>
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route path="/dashboard" element={<Dashboard />} />
+<Route path="/" element={<Home />} />
+<Route element={<ProtectedRoute />}>
+  <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/elections" element={<Elections />} />
               <Route path="/elections/new" element={<ElectionNew />} />
               <Route path="/elections/:id" element={<ElectionDetail />} />

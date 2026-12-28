@@ -15,7 +15,7 @@ function apiDevServer(env: Record<string, string>): Plugin {
           if (process.env[key] === undefined) process.env[key] = value;
         }
         try {
-          const mod = await server.ssrLoadModule(`/api/${name}.ts`);
+          const mod = await server.ssrLoadModule('/api/index.ts');
           if (typeof mod.default !== 'function') return next();
           await mod.default(req as any, res as any);
         } catch (err) {

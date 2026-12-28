@@ -5,7 +5,7 @@ import {
   renderEmailTemplate,
   isEmailTemplateType,
 } from '../../lib/email-templates';
-import { toCsv, toXlsxBuffer } from '../../api/_lib/csv';
+import { toCsv, toXlsxBuffer } from '../../server/lib/csv';
 
 describe('email templates', () => {
   it('renders placeholders and blanks unknown ones', () => {

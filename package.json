@@ -2,6 +2,7 @@
   "name": "electionary",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Physics Department Election and Screening Management System",
   "scripts": {
     "dev": "vite",

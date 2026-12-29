@@ -2,11 +2,10 @@
   "name": "electionary",
   "version": "1.0.0",
   "private": true,
-  "type": "module",
   "description": "Physics Department Election and Screening Management System",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "npm run build:api && vite build",
     "preview": "vite preview",
     "db:generate": "NODE_OPTIONS=--no-experimental-require-module drizzle-kit generate",
     "db:push": "NODE_OPTIONS=--no-experimental-require-module drizzle-kit push",
@@ -14,7 +13,8 @@
     "db:studio": "drizzle-kit studio",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:api": "esbuild server/entry.ts --bundle --platform=node --format=cjs --target=node20 --minify --outfile=api/index.js"
   },
   "dependencies": {
     "@headlessui/react": "^1.7.19",
@@ -67,6 +67,7 @@
     "tsx": "^4.7.0",
     "typescript": "^5.3.3",
     "vite": "^5.0.12",
-    "vitest": "^1.2.0"
+    "vitest": "^1.2.0",
+    "esbuild": "^0.25.12"
   }
 }

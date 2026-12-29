@@ -19,7 +19,7 @@ export default function Positions() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: '', seats: '1', maxSelections: '1', description: '', allow_abstention: false });
+  const [form, setForm] = useState({ name: '', seats: '1', maxSelections: '1', description: '', allow_abstention: true });
 
   const electionId = routeElectionId || selectedElection;
 
@@ -71,7 +71,7 @@ export default function Positions() {
   }, [candidates]);
 
   const resetForm = () => {
-    setForm({ name: '', seats: '1', maxSelections: '1', description: '', allow_abstention: false });
+    setForm({ name: '', seats: '1', maxSelections: '1', description: '', allow_abstention: true });
     setEditingId(null);
   };
 

@@ -17,7 +17,9 @@ import {
   markVoterAccredited,
   trySendAccreditationEmail,
 } from '../lib/accreditation';
+import { appUrl } from '../lib/accreditation';
 import { eq, desc, and, inArray, ne } from 'drizzle-orm';
+import { sendVotingLinkEmail } from '../../lib/email';
 
 export default async function handler(req: Req, res: Res) {
   try {
@@ -101,6 +103,24 @@ export default async function handler(req: Req, res: Res) {
           affectedRecordId: credentialId,
           metadata: { election_id: cred.election_id },
         });
+        // Send the separate "voting link" email for voters who completed accreditation.
+        try {
+          const [voter] = await db
+            .select()
+            .from(voters)
+            .where(eq(voters.id, cred.voter_id));
+          const [electionRow] = await db
+            .select()
+            .from(elections)
+            .where(eq(elections.id, cred.election_id));
+          if (voter && electionRow) {
+            const voteLink =
+              `${appUrl()}/vote?election_id=${cred.election_id}&credential=${encodeURIComponent(anonToken)}`;
+            await sendVotingLinkEmail(voter.email, electionRow.name, voteLink);
+          }
+        } catch (e) {
+          console.error('Failed to send voting link email', e);
+        }
         return json(res, 200, {
           ok: true,
           anonymousCredential: anonToken,

@@ -15,6 +15,7 @@ import { auditLog } from '../../lib/audit';
 import { getVotingWindowState, votingWindowMessage } from '../../lib/election-window';
 import { eq, and, asc } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
+import { syncElectionLifecycle } from '../../lib/lifecycle';
 
 interface Selection {
   position_id: string;
@@ -37,6 +38,7 @@ function votingError(election: {
 
 export default async function handler(req: Req, res: Res) {
   try {
+    await syncElectionLifecycle();
     if (req.method === 'GET') {
       const url = new URL(req.url!, `http://${req.headers.host}`);
       const electionId = url.searchParams.get('election_id');

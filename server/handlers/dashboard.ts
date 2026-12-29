@@ -14,6 +14,7 @@ import {
   encryptedBallots,
 } from '../../db/schema';
 import { eq, inArray, desc, ne } from 'drizzle-orm';
+import { syncElectionLifecycle } from '../../lib/lifecycle';
 
 export default async function handler(req: Req, res: Res) {
   try {
@@ -43,6 +44,7 @@ export default async function handler(req: Req, res: Res) {
         });
       }
 
+      await syncElectionLifecycle();
       let electionList = await db
         .select({ id: elections.id, name: elections.name, status: elections.status })
         .from(elections);

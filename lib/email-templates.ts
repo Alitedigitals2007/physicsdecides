@@ -1,8 +1,13 @@
-export type EmailTemplateType = 'magic_link' | 'accreditation' | 'officer_invitation';
+export type EmailTemplateType =
+  | 'magic_link'
+  | 'accreditation'
+  | 'voting_link'
+  | 'officer_invitation';
 
 export const EMAIL_TEMPLATE_TYPES: EmailTemplateType[] = [
   'magic_link',
   'accreditation',
+  'voting_link',
   'officer_invitation',
 ];
 
@@ -45,6 +50,19 @@ export const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateType, EmailTemplateDef
     text_body:
       'You are invited to accredit for the {{election_name}} election.\n{{link}}\n\nThis link is single-use and expires shortly.',
   },
+  voting_link: {
+    type: 'voting_link',
+    name: 'Voter voting link',
+    subject: 'Your voting link for {{election_name}}',
+    html_body: `
+      <h2>Electionary - Voter Voting</h2>
+      <p>You are accredited for the <strong>{{election_name}}</strong> election. Click the link below to access your secret ballot:</p>
+      <p><a href="{{link}}" style="${BUTTON_STYLE}">Open ballot</a></p>
+      <p>This link is single-use and expires shortly.</p>
+    `,
+    text_body:
+      'You are accredited for the {{election_name}} election.\n{{link}}\n\nThis link is single-use and expires shortly.',
+  },
   officer_invitation: {
     type: 'officer_invitation',
     name: 'Officer invitation',
@@ -64,6 +82,7 @@ export const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateType, EmailTemplateDef
 export const EMAIL_TEMPLATE_VARIABLES: Record<EmailTemplateType, string[]> = {
   magic_link: ['link', 'app_name'],
   accreditation: ['election_name', 'link', 'app_name'],
+  voting_link: ['election_name', 'link', 'app_name'],
   officer_invitation: ['role', 'link', 'app_name'],
 };
 

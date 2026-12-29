@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { useNow } from '../lib/useNow';
 import { describeElectionTimer, formatDateRange } from '../lib/schedule';
 import {
-  CheckCircle2, AlertCircle, ShieldCheck, Copy, Clock3, Lock, ArrowRight,
+  CheckCircle2, AlertCircle, ShieldCheck, Copy, Clock3, Lock, ArrowRight, ArrowLeft,
   RefreshCw, User, CalendarDays, ChevronDown, Check,
 } from 'lucide-react';
 
@@ -63,6 +63,7 @@ export default function Vote() {
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState('');
   const [copied, setCopied] = useState(false);
+  const [stepIndex, setStepIndex] = useState(0);
   const now = useNow(1000);
 
   useEffect(() => {
@@ -214,6 +215,15 @@ export default function Vote() {
   if (!data) return null;
 
   const windowClosed = timer?.state === 'ended';
+  const totalPositions = data.positions.length;
+  const inReview = stepIndex >= totalPositions;
+  const position = inReview ? null : data.positions[stepIndex] || null;
+
+  const goToReview = () => {
+    if (!window.confirm('Are you sure you want to finish and review your ballot? You can still go back.')) return;
+    setStepIndex(totalPositions);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 pb-28 sm:pb-8">
@@ -246,8 +256,12 @@ export default function Vote() {
           </div>
         </div>
         <div className="flex flex-col gap-2 border-t border-ink-100 bg-white px-5 py-3 text-xs text-ink-500 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-          <span>Select your preferred candidate(s) for each position. Review carefully before submitting.</span>
-          <span className="font-semibold text-ink-700">{answeredCount} / {data.positions.length} answered</span>
+          <span>
+            {inReview
+              ? 'Review every position below, then confirm your ballot.'
+              : `Step ${stepIndex + 1} of ${totalPositions} — one position at a time.`}
+          </span>
+          <span className="font-semibold text-ink-700">{answeredCount} / {totalPositions} answered</span>
         </div>
       </div>
 
@@ -262,33 +276,53 @@ export default function Vote() {
         </div>
       )}
 
-      {data.positions.map((p, index) => {
-        const pCandidates = data.candidates
-          .filter((c) => c.position_id === p.id)
-          .sort((a, b) => (a.full_name || '').localeCompare(b.full_name || ''));
-        const max = p.max_selections ?? 1;
-        const chosen = selections[p.id] || [];
-        const isAbstain = !!abstain[p.id];
-        return (
-          <section key={p.id} className="surface animate-fade-up overflow-hidden" style={{ animationDelay: `${index * 60}ms` }}>
-            <div className="flex flex-col gap-2 border-b border-ink-100 bg-ink-50/60 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-display text-lg font-bold text-ink-900">{p.name}</h2>
-                  <span className="badge-info">
-                    {isAbstain ? 'Abstaining' : `${chosen.length}/${max} selected`}
-                  </span>
-                </div>
-                {p.description && <p className="mt-1 text-sm leading-relaxed text-ink-500">{p.description}</p>}
-              </div>
-              <span className="shrink-0 text-xs font-medium text-ink-500">
-                {max > 1 ? `Choose up to ${max}` : 'Choose one'}
-              </span>
-            </div>
+      {/* Step progress: one segment per position */}
+      {!inReview && totalPositions > 0 && (
+        <div className="flex items-center gap-2">
+          {data.positions.map((p, i) => {
+            const done = abstain[p.id] || (selections[p.id] || []).length > 0;
+            const isCurrent = i === stepIndex;
+            return (
+              <div
+                key={p.id}
+                className={`h-2 flex-1 rounded-full transition-all ${
+                  isCurrent ? 'bg-brand-600' : done ? 'bg-brand-400' : 'bg-ink-200'
+                }`}
+                title={p.name}
+              />
+            );
+          })}
+        </div>
+      )}
 
-            <div className="space-y-2.5 p-4 sm:p-5">
-              {pCandidates.map((c) => {
+      {!inReview && position && (
+        <section className="surface animate-fade-up overflow-hidden">
+          <div className="flex flex-col gap-2 border-b border-ink-100 bg-ink-50/60 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-lg font-bold text-ink-900">{position.name}</h2>
+                <span className="badge-info">
+                  {abstain[position.id]
+                    ? 'Abstaining'
+                    : `${(selections[position.id] || []).length}/${position.max_selections ?? 1} selected`}
+                </span>
+              </div>
+              {position.description && <p className="mt-1 text-sm leading-relaxed text-ink-500">{position.description}</p>}
+            </div>
+            <span className="shrink-0 text-xs font-medium text-ink-500">
+              {(position.max_selections ?? 1) > 1 ? `Choose up to ${position.max_selections}` : 'Choose one'}
+            </span>
+          </div>
+
+          <div className="space-y-2.5 p-4 sm:p-5">
+            {data.candidates
+              .filter((c) => c.position_id === position.id)
+              .sort((a, b) => (a.full_name || '').localeCompare(b.full_name || ''))
+              .map((c) => {
+                const chosen = selections[position.id] || [];
                 const selected = chosen.includes(c.id);
+                const isAbstain = !!abstain[position.id];
+                const max = position.max_selections ?? 1;
                 const atLimit = !selected && !isAbstain && chosen.length >= max;
                 return (
                   <div
@@ -298,12 +332,12 @@ export default function Vote() {
                     aria-disabled={isAbstain || atLimit}
                     tabIndex={isAbstain || atLimit ? -1 : 0}
                     onClick={() => {
-                      if (!isAbstain && !atLimit) toggle(p, c.id);
+                      if (!isAbstain && !atLimit) toggle(position, c.id);
                     }}
                     onKeyDown={(e) => {
                       if ((e.key === 'Enter' || e.key === ' ') && !isAbstain && !atLimit) {
                         e.preventDefault();
-                        toggle(p, c.id);
+                        toggle(position, c.id);
                       }
                     }}
                     className={`relative flex gap-3 rounded-2xl border p-3.5 transition sm:gap-4 sm:p-4 ${
@@ -347,7 +381,7 @@ export default function Vote() {
                       {(c.biography || c.manifesto) && (
                         <details className="group mt-2" onClick={(e) => e.stopPropagation()}>
                           <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-800">
-                            View profile &amp; manifesto
+                            View profile & manifesto
                             <ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" />
                           </summary>
                           <div className="mt-2 space-y-2 rounded-xl border border-ink-100 bg-white/80 p-3 text-xs leading-relaxed text-ink-600 sm:text-sm">
@@ -371,72 +405,147 @@ export default function Vote() {
                 );
               })}
 
-              {!pCandidates.length && (
-                <div className="rounded-xl border border-dashed border-ink-200 p-6 text-center">
-                  <User className="mx-auto h-6 w-6 text-ink-300" />
-                  <p className="mt-2 text-sm text-ink-500">No approved candidates for this position.</p>
-                </div>
-              )}
+            {data.candidates.filter((c) => c.position_id === position.id).length === 0 && (
+              <div className="rounded-xl border border-dashed border-ink-200 p-6 text-center">
+                <User className="mx-auto h-6 w-6 text-ink-300" />
+                <p className="mt-2 text-sm text-ink-500">No approved candidates for this position.</p>
+              </div>
+            )}
 
-              {p.allow_abstention && (
-                <label
-                  className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-3.5 transition sm:p-4 ${
-                    isAbstain
-                      ? 'border-ink-400 bg-ink-50 ring-2 ring-ink-100'
-                      : 'border-ink-200 bg-white hover:border-ink-300'
+            {position.allow_abstention && (
+              <label
+                className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-3.5 transition sm:p-4 ${
+                  abstain[position.id]
+                    ? 'border-ink-400 bg-ink-50 ring-2 ring-ink-100'
+                    : 'border-ink-200 bg-white hover:border-ink-300'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={!!abstain[position.id]}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setAbstain((a) => ({ ...a, [position.id]: checked }));
+                    if (checked) setSelections((prev) => ({ ...prev, [position.id]: [] }));
+                  }}
+                  className="sr-only"
+                />
+                <span
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition ${
+                    abstain[position.id] ? 'border-ink-700 bg-ink-700 text-white' : 'border-ink-300 bg-white text-transparent'
                   }`}
+                  aria-hidden="true"
                 >
-                  <input
-                    type="checkbox"
-                    checked={isAbstain}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setAbstain((a) => ({ ...a, [p.id]: checked }));
-                      if (checked) setSelections((prev) => ({ ...prev, [p.id]: [] }));
-                    }}
-                    className="sr-only"
-                  />
-                  <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition ${
-                      isAbstain ? 'border-ink-700 bg-ink-700 text-white' : 'border-ink-300 bg-white text-transparent'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                  </span>
-                  <div>
-                    <p className="text-sm font-semibold text-ink-900">Undecided (leave this position blank)</p>
-                    <p className="text-xs text-ink-500">No candidate is selected for this position.</p>
-                  </div>
-                </label>
-              )}
+                  <Check className="h-3.5 w-3.5" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-ink-900">Undecided (leave this position blank)</p>
+                  <p className="text-xs text-ink-500">No candidate is selected for this position.</p>
+                </div>
+              </label>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 border-t border-ink-100 px-5 py-4 sm:px-6">
+            <button
+              type="button"
+              onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
+              disabled={stepIndex === 0}
+              className="btn-secondary btn-sm"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back
+            </button>
+            {stepIndex < totalPositions - 1 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setStepIndex((i) => Math.min(totalPositions, i + 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="btn-primary btn-sm"
+              >
+                Next position <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              <button type="button" onClick={goToReview} className="btn-primary btn-sm">
+                Review ballot <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {inReview && (
+        <section className="surface animate-fade-up overflow-hidden">
+          <div className="flex flex-col gap-2 border-b border-ink-100 bg-ink-50/60 px-5 py-4 sm:px-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-lg font-bold text-ink-900">Review your ballot</h2>
+              <span className="badge-info">{answeredCount} / {totalPositions} answered</span>
             </div>
-          </section>
-        );
-      })}
+            <p className="text-sm text-ink-500">Confirm your selections for each position. Once submitted the ballot is final.</p>
+          </div>
+          <div className="divide-y divide-ink-100">
+            {data.positions.map((p) => {
+              const chosenIds = selections[p.id] || [];
+              const names = chosenIds
+                .map((cid) => data.candidates.find((c) => c.id === cid)?.full_name)
+                .filter(Boolean) as string[];
+              return (
+                <div key={p.id} className="flex flex-col gap-1 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-ink-900">{p.name}</p>
+                    <p className="mt-0.5 text-xs text-ink-500">
+                      {abstain[p.id]
+                        ? 'Undecided'
+                        : names.length
+                          ? names.join(', ')
+                          : 'No selection'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStepIndex(data.positions.findIndex((x) => x.id === p.id));
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="btn-secondary btn-sm shrink-0"
+                  >
+                    Change
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex flex-col-reverse gap-2 border-t border-ink-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <button
+              type="button"
+              onClick={() => {
+                setStepIndex(totalPositions - 1);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="btn-secondary btn-sm"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back to ballot
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!window.confirm('Are you sure? Once submitted your ballot cannot be changed.')) return;
+                submit();
+              }}
+              disabled={submitting || windowClosed}
+              className="btn-primary btn-sm"
+            >
+              {submitting ? <RefreshCw className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+              {submitting ? 'Submitting...' : 'Confirm & submit ballot'}
+            </button>
+          </div>
+        </section>
+      )}
 
       {!data.positions.length && (
         <div className="rounded-2xl border border-dashed border-ink-200 bg-white/60 p-10 text-center">
           <p className="text-sm text-ink-500">No positions are available on this ballot yet.</p>
-        </div>
-      )}
-
-      {data.positions.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-200/80 bg-white/90 p-3 backdrop-blur-xl safe-bottom sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
-          <div className="mx-auto flex max-w-3xl items-center gap-3">
-            <div className="hidden flex-1 text-xs text-ink-500 sm:block">
-              {answeredCount} of {data.positions.length} position(s) answered. Ballots are anonymous and final once submitted.
-            </div>
-            <button
-              onClick={submit}
-              disabled={submitting || windowClosed || !data.positions.length}
-              className="btn-primary w-full sm:w-auto sm:min-w-[220px]"
-            >
-              {submitting ? <RefreshCw className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-              {submitting ? 'Submitting...' : 'Submit ballot'}
-              {!submitting && <ArrowRight className="h-4 w-4" />}
-            </button>
-          </div>
         </div>
       )}
     </div>

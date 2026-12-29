@@ -111,6 +111,14 @@ export async function sendAccreditationEmail(to: string, electionName: string, l
   });
 }
 
+export async function sendVotingLinkEmail(to: string, electionName: string, link: string) {
+  return sendTemplatedEmail('voting_link', to, {
+    election_name: electionName,
+    link,
+    app_name: 'Electionary',
+  });
+}
+
 export async function sendMagicLinkEmail(to: string, link: string) {
   return sendTemplatedEmail('magic_link', to, { link, app_name: 'Electionary' });
 }

@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { useNow } from '../lib/useNow';
 import { formatDateRange, getVotingWindowState } from '../lib/schedule';
 import {
-  ShieldCheck, CheckCircle2, AlertCircle, ArrowRight, RefreshCw, Lock, CalendarDays, UserCheck,
+  ShieldCheck, CheckCircle2, AlertCircle, RefreshCw, Lock, CalendarDays, UserCheck,
 } from 'lucide-react';
 
 export default function Accreditation() {
@@ -99,14 +99,8 @@ export default function Accreditation() {
               </p>
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-ink-100 bg-ink-50/70 p-3 text-left text-xs text-ink-500">
                 <Lock className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" />
-                Keep this browser tab open. The anonymous credential is shown only once and lets you access the ballot.
+                Your voting link has been emailed to you. Open it to access your secret ballot. This page no longer grants access to the ballot itself.
               </div>
-              <Link
-                to={`/vote?election_id=${anon.electionId}&credential=${encodeURIComponent(anon.credential)}`}
-                className="btn-primary mt-6 w-full"
-              >
-                Continue to ballot <ArrowRight className="h-4 w-4" />
-              </Link>
             </div>
           ) : loading ? (
             <div className="py-10 text-center">

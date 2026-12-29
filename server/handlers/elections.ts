@@ -7,6 +7,7 @@ import { auditLog } from '../../lib/audit';
 import { notifyRoles } from '../../lib/notifications';
 import { validateElectionSchedule } from '../../lib/election-window';
 import { eq, desc } from 'drizzle-orm';
+import { syncElectionLifecycle } from '../../lib/lifecycle';
 
 function cleanElectionPayload(body: Record<string, any>, existing?: { starts_at?: Date | null; ends_at?: Date | null }) {
   const { reason: _reason, starts_at, ends_at, ...rest } = body;
@@ -25,6 +26,7 @@ function cleanElectionPayload(body: Record<string, any>, existing?: { starts_at?
 export default async function handler(req: Req, res: Res) {
   try {
     await withAuth(req, res, ['platform_owner', 'election_officer'], async (user) => {
+      await syncElectionLifecycle();
       const url = new URL(req.url!, `http://${req.headers.host}`);
       const pathParts = url.pathname.split('/').filter(Boolean);
       const id = (pathParts.length > 2 ? pathParts[pathParts.length - 1] : null) || url.searchParams.get('id') || undefined;

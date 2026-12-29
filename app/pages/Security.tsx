@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import { ShieldCheck, ShieldOff, KeyRound } from 'lucide-react';
+import { KeyRound, Loader2, ShieldCheck, ShieldOff, Smartphone } from 'lucide-react';
 import QRCode from 'qrcode';
 
 export default function Security() {
@@ -70,102 +70,159 @@ export default function Security() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900">Account Security</h1>
+    <div className="mx-auto max-w-2xl space-y-6">
+      <div className="flex items-start gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+          <ShieldCheck className="h-5 w-5" />
+        </span>
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-600">Account</p>
+          <h1 className="page-title">Account Security</h1>
+          <p className="page-subtitle">Add a second layer of protection to your administrator account.</p>
+        </div>
+      </div>
 
-      {message && <div className="text-sm text-green-700 bg-green-50 border border-green-200 p-3 rounded-lg">{message}</div>}
-      {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 p-3 rounded-lg">{error}</div>}
+      {message && (
+        <div className="animate-fade-up rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800">
+          {message}
+        </div>
+      )}
+      {error && (
+        <div className="animate-fade-up rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">
+          {error}
+        </div>
+      )}
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 space-y-4">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="font-semibold text-gray-900 flex items-center gap-2">
-              <ShieldCheck size={18} className="text-brand-600" /> Two-factor authentication (TOTP)
-            </h2>
-            <p className="text-sm text-gray-600 mt-1">
-              Protect your account with a 6-digit code from an authenticator app such as Google
-              Authenticator, Authy, 1Password, or your password manager.
-            </p>
+      <div className="surface overflow-hidden">
+        <div className="flex flex-col gap-4 border-b border-ink-100 p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink-900 text-white">
+              <KeyRound className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="section-title">Two-factor authentication (TOTP)</h2>
+              <p className="mt-1 text-sm leading-relaxed text-ink-500">
+                Protect your account with a rotating 6-digit code from an authenticator app such as Google
+                Authenticator, Authy, 1Password, or your password manager.
+              </p>
+            </div>
           </div>
-          <span className={`px-2.5 py-1 rounded text-xs font-medium shrink-0 ${user?.mfa_enabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
+          <span className={user?.mfa_enabled ? 'badge-success shrink-0' : 'badge-neutral shrink-0'}>
             {user?.mfa_enabled ? 'Enabled' : 'Disabled'}
           </span>
         </div>
 
-        {!user?.mfa_enabled && !setup && (
-          <button
-            onClick={beginSetup}
-            disabled={busy}
-            className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium rounded-lg disabled:opacity-60 flex items-center gap-2"
-          >
-            <KeyRound size={16} /> Set up authenticator
-          </button>
-        )}
-
-        {!user?.mfa_enabled && setup && (
-          <div className="border-t border-gray-100 pt-4 space-y-4">
-            <div className="flex flex-col sm:flex-row gap-5 items-start">
-              <img src={setup.qr} alt="Authenticator QR code" className="border border-gray-200 rounded-lg" />
-              <div className="space-y-2 text-sm flex-1">
-                <p className="text-gray-700">Scan this QR code with your authenticator app.</p>
-                <p className="text-gray-500 text-xs">Or enter this secret manually:</p>
-                <p className="font-mono text-xs bg-gray-50 border border-gray-200 rounded p-2 break-all">
-                  {setup.secret}
-                </p>
-                <p className="text-xs text-gray-500">
-                  Your secret is stored on the server only after confirmation (not yet enabled).
-                </p>
+        <div className="p-5 sm:p-6">
+          {!user?.mfa_enabled && !setup && (
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3 text-sm text-ink-600">
+                <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+                <p>You have not set up an authenticator app yet. Setup takes less than two minutes.</p>
               </div>
-            </div>
-            <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
-              <div className="flex-1">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Verification code</label>
-                <input
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="6-digit code"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500 font-mono tracking-widest"
-                />
-              </div>
-              <button
-                onClick={enable}
-                disabled={busy}
-                className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium rounded-lg disabled:opacity-60"
-              >
-                Confirm &amp; enable
+              <button onClick={beginSetup} disabled={busy} className="btn-primary shrink-0">
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+                Set up authenticator
               </button>
             </div>
-          </div>
-        )}
+          )}
 
-        {user?.mfa_enabled && (
-          <div className="border-t border-gray-100 pt-4 space-y-3">
-            <p className="text-sm text-gray-600">
-              MFA is active. To disable it, confirm your password.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
-              <div className="flex-1">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500"
-                />
+          {!user?.mfa_enabled && setup && (
+            <div className="animate-fade-up space-y-5">
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+                <div className="mx-auto w-fit rounded-2xl border border-ink-200 bg-white p-3 shadow-soft sm:mx-0">
+                  <img src={setup.qr} alt="Authenticator QR code" className="h-44 w-44 rounded-lg" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-3 text-sm">
+                  <div className="flex items-start gap-2">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[11px] font-bold text-brand-700">1</span>
+                    <p className="text-ink-700">Scan the QR code with your authenticator app.</p>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[11px] font-bold text-brand-700">2</span>
+                    <p className="text-ink-700">Or enter this setup key manually:</p>
+                  </div>
+                  <div className="rounded-xl border border-ink-200 bg-ink-50 p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-400">Setup key</p>
+                    <p className="mt-1 break-all font-mono text-sm font-semibold tracking-wide text-ink-900">
+                      {setup.secret}
+                    </p>
+                  </div>
+                  <p className="text-xs text-ink-400">
+                    Your secret is stored on the server only after confirmation (not yet enabled).
+                  </p>
+                </div>
               </div>
+
+              <div className="rounded-2xl border border-ink-200 bg-ink-50/70 p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                  <div className="flex-1">
+                    <label className="label">Verification code</label>
+                    <input
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="000000"
+                      className="input bg-white font-mono text-center text-lg tracking-[0.4em] sm:text-left"
+                    />
+                    <p className="field-hint">Enter the 6-digit code shown in your authenticator app.</p>
+                  </div>
+                  <button onClick={enable} disabled={busy} className="btn-primary shrink-0">
+                    {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                    Confirm &amp; enable
+                  </button>
+                </div>
+              </div>
+
               <button
-                onClick={disable}
-                disabled={busy}
-                className="px-4 py-2 bg-white border border-red-300 text-red-700 hover:bg-red-50 text-sm font-medium rounded-lg disabled:opacity-60 flex items-center gap-2"
+                type="button"
+                onClick={() => {
+                  setSetup(null);
+                  setCode('');
+                  setError('');
+                }}
+                className="text-sm text-ink-500 transition hover:text-ink-800 hover:underline"
               >
-                <ShieldOff size={16} /> Disable MFA
+                Cancel setup
               </button>
             </div>
-          </div>
-        )}
+          )}
+
+          {user?.mfa_enabled && (
+            <div className="space-y-4">
+              <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-sm text-emerald-800">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>MFA is active. You will be asked for a 6-digit code whenever you sign in with your password.</p>
+              </div>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex-1">
+                  <label className="label">Confirm password to disable</label>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                    placeholder="••••••••"
+                    className="input"
+                  />
+                </div>
+                <button
+                  onClick={disable}
+                  disabled={busy}
+                  className="btn-danger shrink-0"
+                >
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldOff className="h-4 w-4" />}
+                  Disable MFA
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-ink-200/70 bg-white/70 p-4 text-xs leading-relaxed text-ink-500">
+        Keep your authenticator device and setup key private. If you change phones, disable and re-enroll MFA
+        from this page before losing access to your old device.
       </div>
     </div>
   );

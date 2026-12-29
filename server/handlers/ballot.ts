@@ -12,13 +12,27 @@ import {
 import { encryptBallot, encryptBallotForPublicKey } from '../../lib/ballot';
 import { hashToken } from '../../lib/tokens';
 import { auditLog } from '../../lib/audit';
-import { eq, and } from 'drizzle-orm';
+import { getVotingWindowState, votingWindowMessage } from '../../lib/election-window';
+import { eq, and, asc } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 
 interface Selection {
   position_id: string;
   candidate_ids: string[];
   abstain?: boolean;
+}
+
+function votingError(election: {
+  status: string;
+  starts_at: Date | null;
+  ends_at: Date | null;
+}): string | null {
+  if (election.status !== 'voting') return 'Voting is not open';
+  const state = getVotingWindowState(election);
+  if (state === 'upcoming' || state === 'ended') {
+    return votingWindowMessage(state, election.starts_at, election.ends_at) || 'Voting is not open';
+  }
+  return null;
 }
 
 export default async function handler(req: Req, res: Res) {
@@ -35,9 +49,8 @@ export default async function handler(req: Req, res: Res) {
         .from(elections)
         .where(eq(elections.id, electionId));
       if (!election) return json(res, 404, { error: 'Election not found' });
-      if (election.status !== 'voting') {
-        return json(res, 400, { error: 'Voting is not open' });
-      }
+      const closed = votingError(election);
+      if (closed) return json(res, 400, { error: closed });
       const [anonCred] = await db
         .select()
         .from(anonymousVotingCredentials)
@@ -52,12 +65,17 @@ export default async function handler(req: Req, res: Res) {
       const positionList = await db
         .select()
         .from(positions)
-        .where(eq(positions.election_id, electionId));
+        .where(eq(positions.election_id, electionId))
+        .orderBy(asc(positions.display_order));
       const candidateList = await db
         .select({
           id: candidates.id,
           full_name: candidates.full_name,
           position_id: candidates.position_id,
+          photo_url: candidates.photo_url,
+          biography: candidates.biography,
+          manifesto: candidates.manifesto,
+          display_order: candidates.display_order,
         })
         .from(candidates)
         .where(
@@ -67,9 +85,16 @@ export default async function handler(req: Req, res: Res) {
             eq(candidates.is_withdrawn, false),
             eq(candidates.is_disqualified, false)
           )
-        );
+        )
+        .orderBy(asc(candidates.display_order));
       return json(res, 200, {
-        election: { id: election.id, name: election.name },
+        election: {
+          id: election.id,
+          name: election.name,
+          status: election.status,
+          starts_at: election.starts_at,
+          ends_at: election.ends_at,
+        },
         positions: positionList,
         candidates: candidateList,
       });
@@ -91,9 +116,8 @@ export default async function handler(req: Req, res: Res) {
       .from(elections)
       .where(eq(elections.id, election_id));
     if (!election) return json(res, 404, { error: 'Election not found' });
-    if (election.status !== 'voting') {
-      return json(res, 400, { error: 'Voting is not open' });
-    }
+    const closed = votingError(election);
+    if (closed) return json(res, 400, { error: closed });
 
     // Validate the anonymous credential (hash only, no voter identity stored here).
     const [anonCred] = await db
@@ -137,7 +161,12 @@ export default async function handler(req: Req, res: Res) {
       }
       for (const cid of sel.candidate_ids) {
         const candidate = electionCandidates.find(
-          (c) => c.id === cid && c.position_id === position.id
+          (c) =>
+            c.id === cid &&
+            c.position_id === position.id &&
+            c.is_approved &&
+            !c.is_withdrawn &&
+            !c.is_disqualified
         );
         if (!candidate) return json(res, 400, { error: 'Invalid candidate in ballot' });
       }

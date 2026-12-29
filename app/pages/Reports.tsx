@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import { BarChart3, Download, Printer, FileText } from 'lucide-react';
+import { formatDateTime } from '../lib/schedule';
+import {
+  BarChart3, Download, FileSpreadsheet, FileText, Loader2, Printer, Table2,
+} from 'lucide-react';
 
 const ELECTION_REPORTS = [
   { value: 'summary', label: 'Election Summary' },
@@ -31,7 +34,7 @@ function displayValue(value: unknown) {
   const s = String(value);
   if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
     const d = new Date(s);
-    if (!Number.isNaN(d.getTime())) return d.toLocaleString();
+    if (!Number.isNaN(d.getTime())) return formatDateTime(d);
   }
   return s;
 }
@@ -46,9 +49,11 @@ export default function Reports() {
   const [elections, setElections] = useState<any[]>([]);
   const [exercises, setExercises] = useState<any[]>([]);
   const [targetId, setTargetId] = useState('');
-  const [type, setType] = useState(canElection ? 'summary' : 'summary');
+  const [type, setType] = useState('summary');
   const [report, setReport] = useState<any>(null);
+  const [generatedAt, setGeneratedAt] = useState('');
   const [generating, setGenerating] = useState(false);
+  const [exporting, setExporting] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -67,6 +72,7 @@ export default function Reports() {
     setType('summary');
     setTargetId('');
     setReport(null);
+    setGeneratedAt('');
     setError('');
   };
 
@@ -91,6 +97,7 @@ export default function Reports() {
     try {
       const d: any = await api.get(`/reports?${buildQuery()}`);
       setReport(d.report);
+      setGeneratedAt(new Date().toISOString());
     } catch (err: any) {
       setError(err.data?.error || 'Could not generate report');
       setReport(null);
@@ -103,6 +110,7 @@ export default function Reports() {
     if (!targetId) return;
     setError('');
     const label = format === 'csv' ? 'CSV' : 'Excel';
+    setExporting(format);
     try {
       const res = await fetch(`/api/reports?${buildQuery(format)}`, { credentials: 'include' });
       if (!res.ok) {
@@ -120,44 +128,63 @@ export default function Reports() {
       URL.revokeObjectURL(url);
     } catch (err: any) {
       setError(err.message || `${label} export failed`);
+    } finally {
+      setExporting('');
     }
   };
 
   return (
     <div className="space-y-6">
-      <style>{`@media print { nav, .no-print { display: none !important; } }`}</style>
-      <div className="flex items-center gap-2">
-        <BarChart3 size={22} className="text-brand-600" />
-        <h1 className="text-2xl font-bold text-gray-900">Reports</h1>
+      <style>{`@media print { nav, .no-print { display: none !important; } body { background: white !important; } }`}</style>
+
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+            <BarChart3 className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-600">Insights</p>
+            <h1 className="page-title">Reports</h1>
+            <p className="page-subtitle">Generate, export and print official election and screening reports.</p>
+          </div>
+        </div>
       </div>
 
-      {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 p-3 rounded-lg">{error}</div>}
+      {error && (
+        <div className="animate-fade-up rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">{error}</div>
+      )}
 
-      <form onSubmit={generate} className="no-print bg-white rounded-xl border border-gray-200 shadow-sm p-5 space-y-4">
-        {(canElection && canScreening) && (
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => switchMode('election')}
-              className={`px-4 py-2 text-sm font-medium rounded-lg border ${mode === 'election' ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}`}
-            >
-              Election Reports
-            </button>
-            <button
-              type="button"
-              onClick={() => switchMode('screening')}
-              className={`px-4 py-2 text-sm font-medium rounded-lg border ${mode === 'screening' ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}`}
-            >
-              Screening Reports
-            </button>
+      <form onSubmit={generate} className="no-print surface animate-fade-up space-y-4 p-5 sm:p-6">
+        {canElection && canScreening && (
+          <div>
+            <p className="label">Report family</p>
+            <div className="inline-flex w-full rounded-xl border border-ink-200 bg-ink-50 p-1 sm:w-auto">
+              <button
+                type="button"
+                onClick={() => switchMode('election')}
+                className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition sm:flex-none ${
+                  mode === 'election' ? 'bg-white text-brand-700 shadow-sm' : 'text-ink-500 hover:text-ink-800'
+                }`}
+              >
+                Election reports
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode('screening')}
+                className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition sm:flex-none ${
+                  mode === 'screening' ? 'bg-white text-brand-700 shadow-sm' : 'text-ink-500 hover:text-ink-800'
+                }`}
+              >
+                Screening reports
+              </button>
+            </div>
           </div>
         )}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              {mode === 'election' ? 'Election' : 'Screening exercise'}
-            </label>
-            <select value={targetId} onChange={(e) => setTargetId(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500">
+            <label className="label">{mode === 'election' ? 'Election' : 'Screening exercise'}</label>
+            <select value={targetId} onChange={(e) => setTargetId(e.target.value)} className="input">
               <option value="">Select...</option>
               {mode === 'election'
                 ? elections.map((el) => (
@@ -169,62 +196,125 @@ export default function Reports() {
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Report type</label>
-            <select value={type} onChange={(e) => setType(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500">
+            <label className="label">Report type</label>
+            <select value={type} onChange={(e) => setType(e.target.value)} className="input">
               {options.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
             </select>
           </div>
-          <div className="flex items-end gap-2">
-            <button type="submit" disabled={generating} className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium rounded-lg disabled:opacity-70">
-              <FileText size={16} className="inline mr-1" /> {generating ? 'Generating...' : 'Generate'}
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <button type="submit" disabled={generating} className="btn-primary sm:min-w-[10rem]">
+            {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+            {generating ? 'Generating...' : 'Generate'}
+          </button>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            <button
+              type="button"
+              onClick={() => downloadFile('csv')}
+              disabled={!targetId || exporting === 'csv'}
+              className="btn-secondary"
+            >
+              {exporting === 'csv' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              CSV
             </button>
-            <button type="button" onClick={() => downloadFile('csv')} disabled={!targetId} className="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-sm font-medium rounded-lg disabled:opacity-50">
-              <Download size={16} className="inline mr-1" /> CSV
-            </button>
-            <button type="button" onClick={() => downloadFile('xlsx')} disabled={!targetId} className="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-sm font-medium rounded-lg disabled:opacity-50">
-              <Download size={16} className="inline mr-1" /> Excel
-            </button>
-            <button type="button" onClick={() => window.print()} disabled={!report} className="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-sm font-medium rounded-lg disabled:opacity-50">
-              <Printer size={16} className="inline mr-1" /> Print / PDF
+            <button
+              type="button"
+              onClick={() => downloadFile('xlsx')}
+              disabled={!targetId || exporting === 'xlsx'}
+              className="btn-secondary"
+            >
+              {exporting === 'xlsx' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
+              Excel
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            disabled={!report}
+            className="btn-secondary sm:ml-auto"
+          >
+            <Printer className="h-4 w-4" /> Print / PDF
+          </button>
         </div>
       </form>
 
       {!report ? (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-          <p className="text-sm text-gray-500">Choose a target and report type, then click Generate to preview the report. CSV/Excel downloads and printing are available once a target is selected.</p>
+        <div className="surface animate-fade-up p-8 text-center sm:p-10">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-ink-100 text-ink-400">
+            <Table2 className="h-5 w-5" />
+          </span>
+          <p className="mt-3 text-sm font-semibold text-ink-800">No report generated yet</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-500">
+            Choose a target and report type, then click Generate to preview results. CSV and Excel downloads
+            are available once a target is selected.
+          </p>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-          <h2 className="text-lg font-semibold text-gray-900 mb-3">{report.title}</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-200 text-left">
-                  {(report.columns || []).map((col: any) => (
-                    <th key={col.key} className="px-3 py-2 text-gray-500 font-medium">{col.label}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {(report.rows || []).map((row: any, idx: number) => (
-                  <tr key={idx} className="border-b border-gray-100">
-                    {(report.columns || []).map((col: any) => (
-                      <td key={col.key} className="px-3 py-2 text-gray-700">{displayValue(row[col.key])}</td>
-                    ))}
-                  </tr>
-                ))}
-                {!report.rows?.length && (
-                  <tr>
-                    <td colSpan={(report.columns || []).length || 1} className="px-3 py-6 text-center text-gray-500">No rows for this report.</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+        <div className="surface animate-fade-up overflow-hidden">
+          <div className="flex flex-col gap-1 border-b border-ink-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div>
+              <h2 className="section-title">{report.title}</h2>
+              <p className="mt-0.5 text-xs text-ink-400">
+                {report.rows?.length || 0} row{(report.rows?.length || 0) === 1 ? '' : 's'}
+                {generatedAt ? ` · generated ${formatDateTime(generatedAt)}` : ''}
+              </p>
+            </div>
+            <span className="badge-info self-start sm:self-auto">
+              {mode === 'election' ? 'Election' : 'Screening'}
+            </span>
           </div>
+
+          {(report.columns || []).length === 0 || (report.rows || []).length === 0 ? (
+            <div className="p-10 text-center">
+              <FileText className="mx-auto h-8 w-8 text-ink-300" />
+              <p className="mt-2 text-sm text-ink-500">No rows for this report.</p>
+            </div>
+          ) : (
+            <>
+              <div className="table-shell hidden py-2 sm:block print:block print:overflow-visible">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      {(report.columns || []).map((col: any) => (
+                        <th key={col.key}>{col.label}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(report.rows || []).map((row: any, idx: number) => (
+                      <tr key={idx}>
+                        {(report.columns || []).map((col: any) => (
+                          <td key={col.key} className="whitespace-nowrap">
+                            {displayValue(row[col.key])}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="divide-y divide-ink-100 sm:hidden print:hidden">
+                {(report.rows || []).map((row: any, idx: number) => (
+                  <div key={idx} className="space-y-2 p-4">
+                    {(report.columns || []).map((col: any) => (
+                      <div key={col.key} className="flex items-start justify-between gap-3 text-sm">
+                        <span className="shrink-0 text-xs font-medium uppercase tracking-wide text-ink-400">
+                          {col.label}
+                        </span>
+                        <span className="break-words text-right text-ink-800">
+                          {displayValue(row[col.key])}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

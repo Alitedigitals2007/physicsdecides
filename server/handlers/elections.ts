@@ -5,7 +5,22 @@ import { json, handleError, getBody } from '../lib/response';
 import { elections } from '../../db/schema';
 import { auditLog } from '../../lib/audit';
 import { notifyRoles } from '../../lib/notifications';
+import { validateElectionSchedule } from '../../lib/election-window';
 import { eq, desc } from 'drizzle-orm';
+
+function cleanElectionPayload(body: Record<string, any>, existing?: { starts_at?: Date | null; ends_at?: Date | null }) {
+  const { reason: _reason, starts_at, ends_at, ...rest } = body;
+  const payload: Record<string, any> = { ...rest };
+  if ('starts_at' in body || 'ends_at' in body) {
+    const schedule = validateElectionSchedule(
+      'starts_at' in body ? starts_at : existing?.starts_at,
+      'ends_at' in body ? ends_at : existing?.ends_at
+    );
+    if ('starts_at' in body) payload.starts_at = schedule.starts_at;
+    if ('ends_at' in body) payload.ends_at = schedule.ends_at;
+  }
+  return payload;
+}
 
 export default async function handler(req: Req, res: Res) {
   try {
@@ -25,19 +40,22 @@ export default async function handler(req: Req, res: Res) {
       }
 
       if (req.method === 'POST') {
-        const body = await getBody(req);
+        const body = await getBody<Record<string, any>>(req);
+        const payload = cleanElectionPayload(body);
         const [election] = await db.insert(elections).values({
-          ...body,
+          ...payload,
           created_by: user.id,
-        }).returning();
+        } as any).returning();
         await auditLog({ actorId: user.id, action: 'election_created', affectedRecord: 'elections', affectedRecordId: election.id, metadata: { name: election.name, type: election.type } });
         return json(res, 201, { election });
       }
 
       if (req.method === 'PATCH' && id) {
-        const body = await getBody(req);
+        const body = await getBody<Record<string, any>>(req);
         const [before] = await db.select().from(elections).where(eq(elections.id, id));
-        const [election] = await db.update(elections).set({ ...body, updated_at: new Date() }).where(eq(elections.id, id)).returning();
+        if (!before) return json(res, 404, { error: 'Election not found' });
+        const payload = cleanElectionPayload(body, before);
+        const [election] = await db.update(elections).set({ ...payload, updated_at: new Date() }).where(eq(elections.id, id)).returning();
         await auditLog({ actorId: user.id, action: 'election_updated', affectedRecord: 'elections', affectedRecordId: id, reason: body.reason, metadata: { fields: Object.keys(body).filter((k) => k !== 'reason') } });
         if (election && before && before.status !== election.status) {
           await notifyRoles(

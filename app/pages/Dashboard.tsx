@@ -1,114 +1,257 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
-import { Building, Users, ClipboardList, ShieldAlert, FileText } from 'lucide-react';
+import { formatDateTime } from '../lib/schedule';
 import { useAuth } from '../context/AuthContext';
+import {
+  Building2, Users, ClipboardList, ShieldAlert, FileText, ArrowRight, Plus,
+  Activity, CalendarClock, CheckCircle2, Archive, Vote, ShieldCheck,
+} from 'lucide-react';
+
+function statusTone(status: string) {
+  switch (status) {
+    case 'published':
+    case 'certified':
+      return 'badge-success';
+    case 'voting':
+    case 'active':
+      return 'badge-info';
+    case 'archived':
+      return 'badge-neutral';
+    case 'tally':
+    case 'verification':
+      return 'badge-warning';
+    default:
+      return 'badge-neutral';
+  }
+}
 
 export default function Dashboard() {
   const { user } = useAuth();
   const [stats, setStats] = useState<any>(null);
   const [elections, setElections] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.get('/dashboard').then((d: any) => setStats(d)).catch(() => setStats(null));
+    setLoading(true);
+    api
+      .get('/dashboard')
+      .then((d: any) => setStats(d))
+      .catch(() => setStats(null))
+      .finally(() => setLoading(false));
     if (user && user.role !== 'screening_officer') {
-      api.get('/elections').then((d: any) => setElections(d.elections || [])).catch(() => {});
+      api
+        .get('/elections')
+        .then((d: any) => setElections(d.elections || []))
+        .catch(() => {});
     }
   }, [user]);
+
+  const isOwner = user?.role === 'platform_owner';
 
   if (user?.role === 'screening_officer') {
     const s = stats?.screening;
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Screening Officer Dashboard</h1>
-          <p className="text-gray-600 mt-1">Your assigned screening exercises</p>
+          <p className="text-sm font-medium text-brand-600">Screening officer</p>
+          <h1 className="page-title mt-0.5">Welcome back{user?.name ? `, ${user.name.split(' ')[0]}` : ''}</h1>
+          <p className="page-subtitle">Your screening queue and open exercises at a glance.</p>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <StatCard label="Assigned exercises" value={s?.exercises} icon={FileText} color="bg-purple-500" />
-          <StatCard label="In progress" value={s?.inProgress} icon={ClipboardList} color="bg-amber-500" />
-          <StatCard label="Applicants" value={s?.applicants} icon={Users} color="bg-blue-500" />
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <StatCard label="Assigned exercises" value={s?.exercises} icon={FileText} tone="brand" />
+          <StatCard label="In progress" value={s?.inProgress} icon={ClipboardList} tone="amber" />
+          <StatCard label="Applicants" value={s?.applicants} icon={Users} tone="violet" />
         </div>
-        <Link to="/screening" className="inline-block px-4 py-2 bg-brand-600 text-white rounded-lg text-sm font-medium">Go to Screening Centre</Link>
+
+        <div className="surface flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
+          <div>
+            <h2 className="font-display text-base font-bold text-ink-900">Ready to score?</h2>
+            <p className="mt-1 text-sm text-ink-500">
+              Open the Screening Centre to review applicants, read criteria explanations and submit your assessments.
+            </p>
+          </div>
+          <Link to="/screening" className="btn-primary shrink-0">
+            Go to Screening Centre <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
       </div>
     );
   }
 
   const e = stats?.elections || {};
+  const quickActions = [
+    { to: '/elections/new', label: 'New election', icon: Plus, show: true, primary: true },
+    { to: '/elections', label: 'Elections', icon: Building2, show: true },
+    { to: '/voters', label: 'Voters', icon: Users, show: true },
+    { to: '/results', label: 'Results', icon: Vote, show: true },
+    { to: '/screening', label: 'Screening', icon: ClipboardList, show: isOwner },
+  ].filter((a) => a.show);
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-        <p className="text-gray-600 mt-1">Physics Department Election Management</p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-sm font-medium text-brand-600">Election management</p>
+          <h1 className="page-title mt-0.5">Welcome back{user?.name ? `, ${user.name.split(' ')[0]}` : ''}</h1>
+          <p className="page-subtitle">Physics Department election operations overview.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {quickActions.map((action) => (
+            <Link
+              key={action.to}
+              to={action.to}
+              className={`${action.primary ? 'btn-primary' : 'btn-secondary'} btn-sm`}
+            >
+              <action.icon className="h-3.5 w-3.5" /> {action.label}
+            </Link>
+          ))}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Total Elections" value={e.total ?? '--'} icon={Building} color="bg-brand-500" />
-        <StatCard label="Active Elections" value={e.active ?? '--'} icon={ShieldAlert} color="bg-amber-500" />
-        <StatCard label="Registered Voters" value={stats?.voters?.registered ?? '--'} icon={Users} color="bg-blue-500" />
-        <StatCard label="Accredited Voters" value={stats?.voters?.accredited ?? '--'} icon={ClipboardList} color="bg-green-500" />
-      </div>
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-32 animate-pulse rounded-2xl bg-white/70" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard label="Total elections" value={e.total ?? '--'} icon={Building2} tone="brand" />
+          <StatCard label="Active elections" value={e.active ?? '--'} icon={ShieldAlert} tone="amber" />
+          <StatCard label="Registered voters" value={stats?.voters?.registered ?? '--'} icon={Users} tone="blue" />
+          <StatCard label="Accredited voters" value={stats?.voters?.accredited ?? '--'} icon={ClipboardList} tone="emerald" />
+        </div>
+      )}
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <StatCard label="Draft" value={e.draft ?? '--'} icon={Building} color="bg-gray-400" />
-        <StatCard label="Upcoming" value={e.upcoming ?? '--'} icon={Building} color="bg-blue-400" />
-        <StatCard label="Completed" value={e.completed ?? '--'} icon={Building} color="bg-green-600" />
-        <StatCard label="Archived" value={e.archived ?? '--'} icon={Building} color="bg-gray-600" />
-      </div>
+      {!loading && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <MiniStat label="Draft" value={e.draft ?? '--'} icon={FileText} />
+          <MiniStat label="Upcoming" value={e.upcoming ?? '--'} icon={CalendarClock} />
+          <MiniStat label="Completed" value={e.completed ?? '--'} icon={CheckCircle2} />
+          <MiniStat label="Archived" value={e.archived ?? '--'} icon={Archive} />
+        </div>
+      )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
-            <h2 className="font-semibold text-gray-900">Recent Elections</h2>
-            <Link to="/elections" className="text-sm text-brand-600 hover:underline font-medium">View all</Link>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="surface animate-fade-up overflow-hidden">
+          <div className="flex items-center justify-between border-b border-ink-100 px-5 py-4 sm:px-6">
+            <div>
+              <h2 className="font-display text-base font-bold text-ink-900">Recent elections</h2>
+              <p className="mt-0.5 text-xs text-ink-500">Jump back into setup, voting or certification.</p>
+            </div>
+            <Link to="/elections" className="btn-ghost btn-sm">View all <ArrowRight className="h-3.5 w-3.5" /></Link>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <tbody>
-                {elections.slice(0, 6).map((el: any) => (
-                  <tr key={el.id} className="border-b border-gray-100 hover:bg-gray-50 transition">
-                    <td className="px-4 py-3 text-gray-900 font-medium">{el.name}</td>
-                    <td className="px-4 py-3 text-gray-600">{el.session}</td>
-                    <td className="px-4 py-3"><span className="px-2 py-1 rounded text-xs font-medium bg-gray-100 text-gray-600">{el.status}</span></td>
-                    <td className="px-4 py-3 text-right"><Link to={`/elections/${el.id}`} className="text-brand-600 hover:underline font-medium">Manage</Link></td>
-                  </tr>
-                ))}
-                {!elections.length && (
-                  <tr><td className="px-4 py-8 text-center text-gray-500">No elections yet.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          {elections.length ? (
+            <div className="divide-y divide-ink-100">
+              {elections.slice(0, 6).map((el: any) => (
+                <div key={el.id} className="flex flex-col gap-2 px-5 py-3.5 transition hover:bg-ink-50/70 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-ink-900">{el.name}</p>
+                    <p className="mt-0.5 text-xs text-ink-500">{el.session} • {el.type}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className={`${statusTone(el.status)} capitalize`}>{el.status}</span>
+                    <Link to={`/elections/${el.id}`} className="btn-secondary btn-sm">Manage</Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-8 text-center">
+              <Building2 className="mx-auto h-8 w-8 text-ink-300" />
+              <p className="mt-2 text-sm text-ink-500">No elections yet.</p>
+              <Link to="/elections/new" className="btn-primary btn-sm mt-4">
+                <Plus className="h-3.5 w-3.5" /> Create your first election
+              </Link>
+            </div>
+          )}
         </div>
 
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-200">
-            <h2 className="font-semibold text-gray-900">Recent Activity</h2>
+        <div className="surface animate-fade-up overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-ink-100 px-5 py-4 sm:px-6">
+            <Activity className="h-4 w-4 text-brand-600" />
+            <h2 className="font-display text-base font-bold text-ink-900">Recent activity</h2>
           </div>
-          <div className="p-4 space-y-2 max-h-72 overflow-y-auto">
-            {(stats?.recentActivity || []).map((a: any) => (
-              <div key={a.id} className="text-sm border-b border-gray-100 pb-2">
-                <span className="font-medium text-gray-800">{a.action.replace(/_/g, ' ')}</span>
-                <span className="text-gray-500"> on {a.affected_record}</span>
-                <div className="text-xs text-gray-400">{new Date(a.timestamp).toLocaleString()}</div>
+          <div className="max-h-[360px] space-y-1 overflow-y-auto p-4 sm:p-5">
+            {(stats?.recentActivity || []).length ? (
+              (stats?.recentActivity || []).map((a: any) => (
+                <div key={a.id} className="flex gap-3 rounded-xl px-2 py-2.5 transition hover:bg-ink-50/70">
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-400" />
+                  <div className="min-w-0">
+                    <p className="text-sm text-ink-800">
+                      <span className="font-semibold capitalize">{String(a.action || '').replace(/_/g, ' ')}</span>
+                      {a.affected_record && <span className="text-ink-500"> on {String(a.affected_record).replace(/_/g, ' ')}</span>}
+                    </p>
+                    <p className="mt-0.5 text-xs text-ink-400">{formatDateTime(a.timestamp)}</p>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="p-6 text-center">
+                <Activity className="mx-auto h-7 w-7 text-ink-300" />
+                <p className="mt-2 text-sm text-ink-500">No recent activity.</p>
               </div>
-            ))}
-            {!stats?.recentActivity?.length && <p className="text-sm text-gray-500">No recent activity.</p>}
+            )}
           </div>
         </div>
+      </div>
+
+      {isOwner && (
+        <div className="surface flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+              <ShieldCheck className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="font-display text-base font-bold text-ink-900">Trustee &amp; certification controls</h2>
+              <p className="mt-1 text-sm text-ink-500">
+                Open voting, manage trustee key shares, decrypt the tally and certify results.
+              </p>
+            </div>
+          </div>
+          <Link to="/results" className="btn-secondary shrink-0">
+            Open Results &amp; Certification <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const statTones: Record<string, string> = {
+  brand: 'bg-brand-50 text-brand-600',
+  amber: 'bg-amber-50 text-amber-600',
+  blue: 'bg-sky-50 text-sky-600',
+  emerald: 'bg-emerald-50 text-emerald-600',
+  violet: 'bg-violet-50 text-violet-600',
+};
+
+function StatCard({ label, value, icon: Icon, tone = 'brand' }: { label: string; value: any; icon: any; tone?: string }) {
+  return (
+    <div className="surface animate-fade-up flex items-center gap-4 p-5">
+      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${statTones[tone] || statTones.brand}`}>
+        <Icon className="h-5 w-5" />
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-xs font-medium text-ink-500">{label}</p>
+        <p className="mt-0.5 font-display text-2xl font-bold text-ink-900">{value ?? '--'}</p>
       </div>
     </div>
   );
 }
 
-function StatCard({ label, value, icon: Icon, color }: { label: string; value: any; icon: any; color: string }) {
+function MiniStat({ label, value, icon: Icon }: { label: string; value: any; icon: any }) {
   return (
-    <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-      <div className={`w-10 h-10 rounded-lg ${color} flex items-center justify-center text-white mb-4`}>
-        <Icon size={20} />
+    <div className="surface flex items-center gap-3 p-3.5 sm:p-4">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink-100 text-ink-500">
+        <Icon className="h-4 w-4" />
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-[11px] font-medium text-ink-500">{label}</p>
+        <p className="font-display text-lg font-bold leading-tight text-ink-900">{value ?? '--'}</p>
       </div>
-      <p className="text-sm text-gray-500">{label}</p>
-      <p className="text-2xl font-bold text-gray-900 mt-1">{value ?? '--'}</p>
     </div>
   );
 }

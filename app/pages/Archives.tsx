@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import { Archive, Download, Trash2, Eye, Clock, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { formatDateTime } from '../lib/schedule';
+import {
+  Archive, Clock, Download, Eye, Loader2, Plus, RefreshCw, Trash2, X,
+} from 'lucide-react';
 
 interface ArchiveRow {
   id: string;
@@ -27,6 +30,7 @@ export default function Archives() {
   const [detail, setDetail] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [rowBusy, setRowBusy] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -79,16 +83,20 @@ export default function Archives() {
 
   const view = async (row: ArchiveRow) => {
     setError('');
+    setRowBusy(row.id);
     try {
       const d: any = await api.get(`/archives?id=${row.id}`);
       setDetail(d.archive);
     } catch (err: any) {
       setError(err.data?.error || 'Could not load archive');
+    } finally {
+      setRowBusy('');
     }
   };
 
   const download = async (row: ArchiveRow) => {
     setError('');
+    setRowBusy(row.id);
     try {
       const d: any = await api.get(`/archives?id=${row.id}`);
       const blob = new Blob([JSON.stringify(d.archive, null, 2)], { type: 'application/json' });
@@ -100,6 +108,8 @@ export default function Archives() {
       URL.revokeObjectURL(url);
     } catch (err: any) {
       setError(err.data?.error || 'Could not download archive');
+    } finally {
+      setRowBusy('');
     }
   };
 
@@ -107,6 +117,7 @@ export default function Archives() {
     if (!confirm(`Delete archive "${row.name}"? The snapshot will be permanently removed.`)) return;
     setError('');
     setMessage('');
+    setRowBusy(row.id);
     try {
       await api.del(`/archives?id=${row.id}`);
       setMessage('Archive deleted.');
@@ -114,6 +125,8 @@ export default function Archives() {
       load();
     } catch (err: any) {
       setError(err.data?.error || 'Could not delete archive');
+    } finally {
+      setRowBusy('');
     }
   };
 
@@ -137,55 +150,82 @@ export default function Archives() {
   const isExpired = (row: ArchiveRow) =>
     !!row.retention_until && new Date(row.retention_until).getTime() < Date.now();
 
+  const expiredCount = items.filter(isExpired).length;
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-          <Archive size={22} className="text-brand-600" /> Archives &amp; Retention
-        </h1>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+            <Archive className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-600">Retention</p>
+            <h1 className="page-title">Archives &amp; Retention</h1>
+            <p className="page-subtitle">Create immutable snapshots and manage retention lifecycles.</p>
+          </div>
+        </div>
         {isOwner && (
-          <button
-            onClick={purgeExpired}
-            disabled={busy}
-            className="px-3 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 flex items-center gap-1.5 disabled:opacity-50"
-          >
-            <RefreshCw size={15} /> Purge Expired
+          <button onClick={purgeExpired} disabled={busy} className="btn-secondary shrink-0 self-start">
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            Purge expired
           </button>
         )}
       </div>
 
-      {message && <div className="text-sm text-green-700 bg-green-50 border border-green-200 p-3 rounded-lg">{message}</div>}
-      {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 p-3 rounded-lg">{error}</div>}
+      {message && (
+        <div className="animate-fade-up rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800">
+          {message}
+        </div>
+      )}
+      {error && (
+        <div className="animate-fade-up rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">{error}</div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 sm:max-w-lg">
+        <div className="surface p-4">
+          <p className="text-xs text-ink-500">Total archives</p>
+          <p className="font-display text-2xl font-bold text-ink-900">{items.length}</p>
+        </div>
+        <div className="surface p-4">
+          <p className="text-xs text-ink-500">Past retention</p>
+          <p className={`font-display text-2xl font-bold ${expiredCount > 0 ? 'text-red-600' : 'text-ink-900'}`}>
+            {expiredCount}
+          </p>
+        </div>
+      </div>
 
       {isOwner && (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 space-y-4">
-          <h2 className="font-semibold text-gray-900">Create archive snapshot</h2>
-          <p className="text-xs text-gray-500">
-            Creates an immutable JSON snapshot of an election or screening exercise and marks it archived.
-            Expired archives can be purged once their retention period ends.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div className="surface animate-fade-up space-y-4 p-5 sm:p-6">
+          <div>
+            <div className="flex items-center gap-2">
+              <Plus className="h-4 w-4 text-brand-600" />
+              <h2 className="section-title">Create archive snapshot</h2>
+            </div>
+            <p className="mt-1 text-sm text-ink-500">
+              Creates an immutable JSON snapshot of an election or screening exercise and marks it archived.
+              Expired archives can be purged once their retention period ends.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
+              <label className="label">Type</label>
               <select
                 value={type}
                 onChange={(e) => {
                   setType(e.target.value as 'election' | 'screening');
                   setTargetId('');
                 }}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500"
+                className="input"
               >
                 <option value="election">Election</option>
                 <option value="screening">Screening exercise</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Record</label>
-              <select
-                value={targetId}
-                onChange={(e) => setTargetId(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500"
-              >
+              <label className="label">Record</label>
+              <select value={targetId} onChange={(e) => setTargetId(e.target.value)} className="input">
                 <option value="">Select...</option>
                 {type === 'election'
                   ? elections.map((e: any) => (
@@ -197,127 +237,210 @@ export default function Archives() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Retention (days)</label>
+              <label className="label">Retention (days)</label>
               <input
                 type="number"
                 min={1}
                 max={3650}
                 value={retentionDays}
                 onChange={(e) => setRetentionDays(Number(e.target.value))}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500"
+                className="input"
               />
+              <p className="field-hint">Between 1 and 3650 days.</p>
             </div>
             <div className="flex items-end">
-              <button
-                onClick={create}
-                disabled={busy}
-                className="w-full px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium rounded-lg disabled:opacity-60"
-              >
-                Create Archive
+              <button onClick={create} disabled={busy} className="btn-primary w-full">
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />}
+                Create archive
               </button>
             </div>
           </div>
+
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Description (optional)</label>
+            <label className="label">Description (optional)</label>
             <input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="e.g. 2026 departmental elections — final certified archive"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500"
+              className="input"
             />
           </div>
         </div>
       )}
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-200 text-left">
-                <th className="px-3 py-3 text-gray-500 font-medium">Name</th>
-                <th className="px-3 py-3 text-gray-500 font-medium">Type</th>
-                <th className="px-3 py-3 text-gray-500 font-medium">Archived</th>
-                <th className="px-3 py-3 text-gray-500 font-medium">Retention until</th>
-                <th className="px-3 py-3 text-gray-500 font-medium">Archived by</th>
-                <th className="px-3 py-3 text-gray-500 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={6} className="px-3 py-8 text-center text-gray-500">Loading...</td></tr>
-              ) : items.length === 0 ? (
-                <tr><td colSpan={6} className="px-3 py-8 text-center text-gray-500">No archives yet.</td></tr>
-              ) : (
-                items.map((row) => (
-                  <tr key={row.id} className="border-b border-gray-100 hover:bg-gray-50">
-                    <td className="px-3 py-3">
-                      <p className="text-gray-900 font-medium">{row.name}</p>
-                      {row.description && <p className="text-xs text-gray-500">{row.description}</p>}
-                    </td>
-                    <td className="px-3 py-3">
-                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${row.election_id ? 'bg-brand-100 text-brand-700' : 'bg-green-100 text-green-700'}`}>
-                        {row.election_id ? 'Election' : 'Screening'}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 text-gray-600 whitespace-nowrap">
-                      {new Date(row.archived_at).toLocaleDateString()}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap">
-                      {row.retention_until ? (
-                        <span className={`inline-flex items-center gap-1 text-gray-600 ${isExpired(row) ? 'text-red-600' : ''}`}>
-                          <Clock size={13} /> {new Date(row.retention_until).toLocaleDateString()}
-                          {isExpired(row) && <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded">expired</span>}
-                        </span>
-                      ) : '—'}
-                    </td>
-                    <td className="px-3 py-3 text-gray-600">{row.archived_by_name || '—'}</td>
-                    <td className="px-3 py-3">
-                      <div className="flex items-center gap-1">
-                        <button onClick={() => view(row)} className="p-1.5 text-gray-500 hover:text-brand-600 hover:bg-gray-100 rounded" title="View snapshot">
-                          <Eye size={15} />
-                        </button>
-                        <button onClick={() => download(row)} className="p-1.5 text-gray-500 hover:text-brand-600 hover:bg-gray-100 rounded" title="Download JSON">
-                          <Download size={15} />
-                        </button>
-                        {isOwner && (
-                          <button onClick={() => remove(row)} className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-gray-100 rounded" title="Delete archive">
-                            <Trash2 size={15} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      <div className="surface animate-fade-up overflow-hidden">
+        <div className="flex items-center justify-between gap-3 border-b border-ink-100 px-5 py-4 sm:px-6">
+          <div className="flex items-center gap-2">
+            <Archive className="h-4 w-4 text-brand-600" />
+            <h2 className="section-title">Archive snapshots</h2>
+          </div>
+          <span className="badge-neutral">{items.length}</span>
         </div>
+
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 p-10 text-sm text-ink-500">
+            <Loader2 className="h-5 w-5 animate-spin text-brand-500" /> Loading archives...
+          </div>
+        ) : items.length === 0 ? (
+          <div className="p-10 text-center">
+            <Archive className="mx-auto h-8 w-8 text-ink-300" />
+            <p className="mt-2 text-sm text-ink-500">No archives yet.</p>
+          </div>
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto lg:block">
+              <table className="data-table" style={{ minWidth: 820 }}>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Type</th>
+                    <th>Archived</th>
+                    <th>Retention until</th>
+                    <th>Archived by</th>
+                    <th className="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((row) => (
+                    <tr key={row.id}>
+                      <td>
+                        <p className="font-medium text-ink-900">{row.name}</p>
+                        {row.description && <p className="mt-0.5 max-w-sm text-xs text-ink-500">{row.description}</p>}
+                      </td>
+                      <td>
+                        <span className={row.election_id ? 'badge-info' : 'badge-success'}>
+                          {row.election_id ? 'Election' : 'Screening'}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap text-xs text-ink-500">{formatDateTime(row.archived_at)}</td>
+                      <td className="whitespace-nowrap">
+                        {row.retention_until ? (
+                          <span className="inline-flex flex-wrap items-center gap-1.5 text-xs text-ink-600">
+                            <Clock className="h-3.5 w-3.5" /> {formatDateTime(row.retention_until)}
+                            {isExpired(row) && <span className="badge-danger">expired</span>}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="text-ink-600">{row.archived_by_name || '—'}</td>
+                      <td>
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => view(row)}
+                            disabled={rowBusy === row.id}
+                            className="rounded-lg p-2 text-ink-500 transition hover:bg-brand-50 hover:text-brand-600 disabled:opacity-50"
+                            title="View snapshot"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => download(row)}
+                            disabled={rowBusy === row.id}
+                            className="rounded-lg p-2 text-ink-500 transition hover:bg-brand-50 hover:text-brand-600 disabled:opacity-50"
+                            title="Download JSON"
+                          >
+                            <Download className="h-4 w-4" />
+                          </button>
+                          {isOwner && (
+                            <button
+                              onClick={() => remove(row)}
+                              disabled={rowBusy === row.id}
+                              className="rounded-lg p-2 text-ink-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                              title="Delete archive"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="divide-y divide-ink-100 lg:hidden">
+              {items.map((row) => (
+                <div key={row.id} className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink-900">{row.name}</p>
+                      {row.description && <p className="mt-0.5 text-xs leading-relaxed text-ink-500">{row.description}</p>}
+                    </div>
+                    <span className={`${row.election_id ? 'badge-info' : 'badge-success'} shrink-0`}>
+                      {row.election_id ? 'Election' : 'Screening'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-ink-50 p-3 text-xs">
+                    <div>
+                      <p className="text-ink-400">Archived</p>
+                      <p className="mt-0.5 text-ink-700">{formatDateTime(row.archived_at)}</p>
+                    </div>
+                    <div>
+                      <p className="text-ink-400">Archived by</p>
+                      <p className="mt-0.5 text-ink-700">{row.archived_by_name || '—'}</p>
+                    </div>
+                    <div className="col-span-2">
+                      <p className="text-ink-400">Retention until</p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-ink-700">
+                        {row.retention_until ? formatDateTime(row.retention_until) : '—'}
+                        {isExpired(row) && <span className="badge-danger">expired</span>}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => view(row)} disabled={rowBusy === row.id} className="btn-secondary btn-sm">
+                      <Eye className="h-3.5 w-3.5" /> View
+                    </button>
+                    <button onClick={() => download(row)} disabled={rowBusy === row.id} className="btn-secondary btn-sm">
+                      <Download className="h-3.5 w-3.5" /> Download
+                    </button>
+                    {isOwner && (
+                      <button onClick={() => remove(row)} disabled={rowBusy === row.id} className="btn-danger btn-sm">
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
       {detail && (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="font-semibold text-gray-900">{detail.name}</h2>
-              <p className="text-xs text-gray-500">
-                {detail.description || 'No description'} · archived {new Date(detail.archived_at).toLocaleString()}
+        <div className="surface animate-fade-up space-y-4 p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="section-title break-words">{detail.name}</h2>
+              <p className="mt-0.5 text-xs text-ink-400">
+                {detail.description || 'No description'} · archived {formatDateTime(detail.archived_at)}
               </p>
             </div>
-            <button onClick={() => setDetail(null)} className="text-sm text-gray-500 hover:underline">Close</button>
+            <button onClick={() => setDetail(null)} className="btn-ghost btn-sm shrink-0">
+              <X className="h-3.5 w-3.5" /> Close
+            </button>
           </div>
+
           {detail.snapshot?.counts && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {Object.entries(detail.snapshot.counts).map(([key, value]) => (
-                <div key={key} className="bg-gray-50 border border-gray-200 rounded-lg p-2">
-                  <p className="text-xs text-gray-500 capitalize">{key.replace(/_/g, ' ')}</p>
-                  <p className="text-sm font-semibold text-gray-900">{String(value)}</p>
+                <div key={key} className="rounded-xl border border-ink-200 bg-ink-50 p-3">
+                  <p className="text-[11px] font-medium capitalize text-ink-500">{key.replace(/_/g, ' ')}</p>
+                  <p className="mt-0.5 font-display text-lg font-bold text-ink-900">{String(value)}</p>
                 </div>
               ))}
             </div>
           )}
-          <details>
-            <summary className="text-sm text-brand-600 cursor-pointer hover:underline">View snapshot JSON</summary>
-            <pre className="mt-2 text-xs bg-gray-900 text-gray-100 p-3 rounded-lg overflow-auto max-h-96">
+
+          <details className="group">
+            <summary className="cursor-pointer text-sm font-semibold text-brand-600 hover:underline">
+              View snapshot JSON
+            </summary>
+            <pre className="mt-2 max-h-96 overflow-auto rounded-xl bg-ink-950 p-4 font-mono text-xs leading-relaxed text-ink-100">
               {JSON.stringify(detail.snapshot, null, 2)}
             </pre>
           </details>

@@ -1,9 +1,28 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../lib/api';
-import { useState, useEffect } from 'react';
-import { Users, Building, ClipboardList, ArrowLeft, ShieldCheck } from 'lucide-react';
+import {
+  Users, ClipboardList, ArrowLeft, ShieldCheck, CheckCircle2, Circle, Clock3,
+  Image as ImageIcon, UserCheck, Settings2, ExternalLink, Timer, CalendarClock, Save,
+} from 'lucide-react';
+import { describeElectionTimer, toDateTimeLocalValue, localInputToIso, formatDateRange } from '../lib/schedule';
+import { useNow } from '../lib/useNow';
 
 const STATUSES = ['draft', 'registration', 'nomination', 'screening', 'campaign', 'accreditation', 'voting', 'tally', 'verification', 'certified', 'archived'];
+
+const STATUS_STYLES: Record<string, string> = {
+  draft: 'badge-neutral',
+  registration: 'badge-info',
+  nomination: 'badge-info',
+  screening: 'badge-warning',
+  campaign: 'badge-info',
+  accreditation: 'badge-warning',
+  voting: 'badge-success',
+  tally: 'badge-warning',
+  verification: 'badge-warning',
+  certified: 'badge-success',
+  archived: 'badge-neutral',
+};
 
 export default function ElectionDetail() {
   const { id } = useParams();
@@ -11,118 +30,335 @@ export default function ElectionDetail() {
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('draft');
   const [isPublic, setIsPublic] = useState(false);
+  const [startsAt, setStartsAt] = useState('');
+  const [endsAt, setEndsAt] = useState('');
+  const [counts, setCounts] = useState({ positions: 0, candidates: 0, voters: 0, accredited: 0 });
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const now = useNow(1000);
 
-  const load = () => {
-    api
-      .get(`/elections?id=${id}`)
-      .then((d: any) => {
-        setElection(d.election);
-        setStatus(d.election?.status || 'draft');
-        setIsPublic(Boolean(d.election?.is_public));
+  const load = useCallback(() => {
+    if (!id) return;
+    Promise.all([
+      api.get(`/elections?id=${id}`),
+      api.get(`/positions?election_id=${id}`).catch(() => ({ positions: [] })),
+      api.get(`/candidates?election_id=${id}`).catch(() => ({ candidates: [] })),
+      api.get(`/voters?election_id=${id}`).catch(() => ({ voters: [] })),
+    ])
+      .then(([electionRes, positionsRes, candidatesRes, votersRes]: any[]) => {
+        const el = electionRes.election;
+        setElection(el);
+        setStatus(el?.status || 'draft');
+        setIsPublic(Boolean(el?.is_public));
+        setStartsAt(toDateTimeLocalValue(el?.starts_at));
+        setEndsAt(toDateTimeLocalValue(el?.ends_at));
+        const voterList = votersRes.voters || [];
+        setCounts({
+          positions: (positionsRes.positions || []).length,
+          candidates: (candidatesRes.candidates || []).length,
+          voters: voterList.length,
+          accredited: voterList.filter((v: any) => v.is_accredited).length,
+        });
         setLoading(false);
       })
       .catch((err: any) => {
         setError(err.data?.error || 'Election not found');
         setLoading(false);
       });
-  };
+  }, [id]);
 
   useEffect(() => {
     load();
-  }, [id]);
+  }, [load]);
 
   const saveSettings = async () => {
     setError('');
     setMessage('');
+    if (startsAt && endsAt && new Date(endsAt) <= new Date(startsAt)) {
+      setError('End time must be after start time');
+      return;
+    }
+    setSaving(true);
     try {
-      await api.patch(`/elections?id=${id}`, { status, is_public: isPublic });
+      await api.patch(`/elections?id=${id}`, {
+        status,
+        is_public: isPublic,
+        starts_at: localInputToIso(startsAt),
+        ends_at: localInputToIso(endsAt),
+      });
       setMessage('Election settings updated.');
       load();
     } catch (err: any) {
       setError(err.data?.error || 'Could not update election');
+    } finally {
+      setSaving(false);
     }
   };
 
-  if (loading) return <div className="py-10 text-center text-gray-500">Loading election...</div>;
-  if (!election) return <div className="py-10 text-center text-gray-500">{error || 'Election not found.'}</div>;
+  const timer = useMemo(() => (election ? describeElectionTimer(election, now) : null), [election, now]);
+
+  const progress = useMemo(() => {
+    if (!election?.starts_at || !election?.ends_at) return 0;
+    const start = new Date(election.starts_at).getTime();
+    const end = new Date(election.ends_at).getTime();
+    if (now.getTime() <= start) return 0;
+    if (now.getTime() >= end) return 100;
+    return Math.round(((now.getTime() - start) / (end - start)) * 100);
+  }, [election, now]);
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-8 w-56 animate-pulse rounded-lg bg-ink-200" />
+        <div className="surface h-48 animate-pulse bg-ink-100/60" />
+      </div>
+    );
+  }
+  if (!election) {
+    return (
+      <div className="surface p-10 text-center">
+        <p className="text-ink-600">{error || 'Election not found.'}</p>
+        <Link to="/elections" className="link mt-3 inline-block">Back to elections</Link>
+      </div>
+    );
+  }
+
+  const setupSteps = [
+    {
+      title: 'Positions',
+      description: counts.positions ? `${counts.positions} position${counts.positions === 1 ? '' : 's'} configured` : 'Add the posts voters will fill',
+      count: counts.positions,
+      href: `/elections/${id}/positions`,
+      icon: ClipboardList,
+      cta: counts.positions ? 'Manage positions' : 'Add first position',
+    },
+    {
+      title: 'Candidates',
+      description: counts.candidates ? `${counts.candidates} candidate${counts.candidates === 1 ? '' : 's'} added with profiles` : 'Add candidates per position with photos',
+      count: counts.candidates,
+      href: `/elections/${id}/candidates`,
+      icon: ImageIcon,
+      cta: counts.candidates ? 'Manage candidates' : 'Add candidates',
+    },
+    {
+      title: 'Voters & accreditation',
+      description: counts.voters ? `${counts.voters} voters • ${counts.accredited} accredited` : 'Bulk add voters and send voting links',
+      count: counts.voters,
+      href: `/elections/${id}/voters`,
+      icon: UserCheck,
+      cta: counts.voters ? 'Manage voters' : 'Add voters',
+    },
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-start">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <Link to="/elections" className="text-brand-600 hover:underline text-sm font-medium flex items-center gap-1">
-            <ArrowLeft size={16} /> Back to elections
+          <Link to="/elections" className="link inline-flex items-center gap-1.5">
+            <ArrowLeft className="h-4 w-4" /> All elections
           </Link>
-          <h1 className="text-2xl font-bold text-gray-900 mt-2">{election.name}</h1>
-          <p className="text-gray-600">{election.type} • {election.session}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <h1 className="page-title">{election.name}</h1>
+            <span className={`${STATUS_STYLES[election.status] || 'badge-neutral'} capitalize`}>
+              <ShieldCheck className="h-3 w-3" /> {election.status}
+            </span>
+          </div>
+          <p className="page-subtitle">{election.type} • {election.session}</p>
         </div>
-        <div className="flex gap-2">
-          <Link to={`/elections/${id}/positions`} className="px-4 py-2 bg-white border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50 transition">Positions</Link>
-          <Link to={`/elections/${id}/candidates`} className="px-4 py-2 bg-white border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50 transition">Candidates</Link>
-          <Link to={`/elections/${id}/voters`} className="px-4 py-2 bg-white border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50 transition">Voters</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to={`/elections/${id}/candidates`} className="btn-secondary btn-sm">
+            <Users className="h-3.5 w-3.5" /> Candidates
+          </Link>
+          <Link to={`/elections/${id}/voters`} className="btn-primary btn-sm">
+            <UserCheck className="h-3.5 w-3.5" /> Voters
+          </Link>
         </div>
       </div>
 
-      {message && <div className="text-sm text-green-700 bg-green-50 border border-green-200 p-3 rounded-lg">{message}</div>}
-      {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 p-3 rounded-lg">{error}</div>}
+      {message && (
+        <div className="animate-fade-up flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          <CheckCircle2 className="h-4 w-4 shrink-0" /> {message}
+        </div>
+      )}
+      {error && (
+        <div className="animate-fade-up rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+      )}
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        {[Building, Users, ClipboardList, ShieldCheck].map((Icon, i) => {
-          const labels = ['Department', 'Voters', 'Positions', 'Status'];
-          return (
-            <div key={i} className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-              <div className="w-10 h-10 rounded-lg bg-brand-100 flex items-center justify-center text-brand-600 mb-3">
-                <Icon size={20} />
-              </div>
-              <p className="text-sm text-gray-500">{labels[i]}</p>
-              <p className="text-2xl font-bold text-gray-900 mt-1">{i === 3 ? election.status : '--'}</p>
+      <div className="surface animate-fade-up relative overflow-hidden p-5 sm:p-6">
+        <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-brand-100/70 blur-3xl" />
+        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-brand-600">
+              <Timer className="h-4 w-4" /> Election timer
             </div>
-          );
-        })}
-      </div>
-
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 space-y-4">
-        <h2 className="font-semibold text-gray-900">Election Settings</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Lifecycle status</label>
-            <select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500">
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
+            <div className="mt-3 flex flex-wrap items-end gap-4">
+              <div>
+                <p className="text-xs font-medium text-ink-500">{timer?.label}</p>
+                <p className={`font-display text-3xl font-extrabold tracking-tight sm:text-4xl ${
+                  timer?.state === 'open' ? 'text-emerald-600' : timer?.state === 'upcoming' ? 'text-brand-600' : 'text-ink-700'
+                }`}>
+                  {timer?.countdown || '—'}
+                </p>
+              </div>
+              <div className="pb-1 text-sm text-ink-500">
+                <p className="flex items-center gap-1.5"><CalendarClock className="h-4 w-4" /> {formatDateRange(election.starts_at, election.ends_at)}</p>
+              </div>
+            </div>
+            <div className="mt-4 h-2 w-full max-w-xl overflow-hidden rounded-full bg-ink-100">
+              <div
+                className={`h-full rounded-full transition-all duration-700 ${
+                  timer?.state === 'ended' ? 'bg-ink-400' : 'bg-gradient-to-r from-brand-500 to-cyan-400'
+                }`}
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-ink-500">
+              {election.status === 'voting'
+                ? timer?.state === 'open'
+                  ? 'Voting is open now. Ballots are accepted until the end time.'
+                  : timer?.state === 'upcoming'
+                    ? 'Status is voting, but ballots unlock when the start time is reached.'
+                    : 'The voting window has ended and ballots are closed.'
+                : 'Set status to "voting" for the timer to open the ballot.'}
+            </p>
           </div>
-          <label className="flex items-center gap-2 text-sm text-gray-700 md:mb-2">
-            <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} /> Publish on public site
-          </label>
-          <button onClick={saveSettings} className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium rounded-lg">Save Settings</button>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
+            <MiniStat label="Positions" value={counts.positions} />
+            <MiniStat label="Candidates" value={counts.candidates} />
+            <MiniStat label="Voters" value={counts.voters} />
+            <MiniStat label="Accredited" value={counts.accredited} tone="emerald" />
+          </div>
         </div>
-        <p className="text-xs text-gray-500">Ballots can only be cast while status is "voting". Certified results become visible publicly after certification.</p>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-        <h2 className="font-semibold text-gray-900 mb-3">Election Details</h2>
-        <dl className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-          <div className="border-b border-gray-100 pb-2">
-            <dt className="text-gray-500 text-xs uppercase tracking-wider">Status</dt>
-            <dd className="text-gray-900 font-medium">{election.status}</dd>
-          </div>
-          <div className="border-b border-gray-100 pb-2">
-            <dt className="text-gray-500 text-xs uppercase tracking-wider">Voting method</dt>
-            <dd className="text-gray-900 font-medium">{election.voting_method}</dd>
-          </div>
-          <div className="border-b border-gray-100 pb-2">
-            <dt className="text-gray-500 text-xs uppercase tracking-wider">Screening enabled</dt>
-            <dd className="text-gray-900 font-medium">{election.screening_enabled ? 'Yes' : 'No'}</dd>
-          </div>
+      <div>
+        <div className="mb-3 flex items-end justify-between">
           <div>
-            <dt className="text-gray-500 text-xs uppercase tracking-wider">Description</dt>
-            <dd className="text-gray-900 font-medium">{election.description || '—'}</dd>
+            <h2 className="section-title">Setup checklist</h2>
+            <p className="text-sm text-ink-500">Everything for this election, without typing raw IDs.</p>
           </div>
-        </dl>
+        </div>
+        <div className="grid gap-4 md:grid-cols-3">
+          {setupSteps.map((step, index) => {
+            const done = step.count > 0;
+            return (
+              <Link
+                key={step.title}
+                to={step.href}
+                className="surface surface-hover group animate-fade-up flex flex-col p-5"
+                style={{ animationDelay: `${index * 70}ms` }}
+              >
+                <div className="flex items-start justify-between">
+                  <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${done ? 'bg-emerald-50 text-emerald-600' : 'bg-brand-50 text-brand-600'}`}>
+                    <step.icon className="h-5 w-5" />
+                  </div>
+                  {done ? (
+                    <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+                  ) : (
+                    <Circle className="h-5 w-5 text-ink-300" />
+                  )}
+                </div>
+                <h3 className="mt-4 font-display text-base font-bold text-ink-900">{step.title}</h3>
+                <p className="mt-1 flex-1 text-sm text-ink-500">{step.description}</p>
+                <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 group-hover:gap-2.5 transition-all">
+                  {step.cta} <ExternalLink className="h-3.5 w-3.5" />
+                </span>
+              </Link>
+            );
+          })}
+        </div>
       </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1.25fr_0.75fr]">
+        <div className="surface p-5 sm:p-6">
+          <div className="flex items-center gap-2">
+            <Settings2 className="h-4 w-4 text-brand-600" />
+            <h2 className="section-title">Election settings</h2>
+          </div>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="label">Lifecycle status</label>
+              <select value={status} onChange={(e) => setStatus(e.target.value)} className="input">
+                {STATUSES.map((s) => (
+                  <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
+                ))}
+              </select>
+              <p className="field-hint">Ballots can only be cast while status is "voting".</p>
+            </div>
+            <div>
+              <label className="label">Visibility</label>
+              <label className="flex min-h-[2.75rem] cursor-pointer items-center gap-3 rounded-xl border border-ink-200 bg-white px-3.5 py-2.5 text-sm shadow-sm transition hover:border-brand-200">
+                <input
+                  type="checkbox"
+                  checked={isPublic}
+                  onChange={(e) => setIsPublic(e.target.checked)}
+                  className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500/20"
+                />
+                <span className="font-medium text-ink-700">Publish on public site</span>
+              </label>
+              <p className="field-hint">Certified results become visible publicly after certification.</p>
+            </div>
+            <div>
+              <label className="label">Voting starts</label>
+              <input value={startsAt} onChange={(e) => setStartsAt(e.target.value)} type="datetime-local" className="input" />
+            </div>
+            <div>
+              <label className="label">Voting ends</label>
+              <input value={endsAt} onChange={(e) => setEndsAt(e.target.value)} type="datetime-local" className="input" />
+            </div>
+          </div>
+          <div className="mt-5 flex justify-end">
+            <button onClick={saveSettings} disabled={saving} className="btn-primary">
+              <Save className="h-4 w-4" /> {saving ? 'Saving...' : 'Save settings'}
+            </button>
+          </div>
+        </div>
+
+        <div className="surface p-5 sm:p-6">
+          <h2 className="section-title">Election details</h2>
+          <dl className="mt-4 space-y-3 text-sm">
+            <div className="flex items-start justify-between gap-3 border-b border-ink-100 pb-3">
+              <dt className="text-ink-500">Voting method</dt>
+              <dd className="text-right font-medium capitalize text-ink-900">{election.voting_method.replace(/_/g, ' ')}</dd>
+            </div>
+            <div className="flex items-start justify-between gap-3 border-b border-ink-100 pb-3">
+              <dt className="text-ink-500">Screening enabled</dt>
+              <dd className="font-medium text-ink-900">{election.screening_enabled ? 'Yes' : 'No'}</dd>
+            </div>
+            <div className="flex items-start justify-between gap-3 border-b border-ink-100 pb-3">
+              <dt className="text-ink-500">Public page</dt>
+              <dd>
+                {election.is_public ? (
+                  <Link to={`/public/${election.id}`} className="link inline-flex items-center gap-1">
+                    View page <ExternalLink className="h-3.5 w-3.5" />
+                  </Link>
+                ) : (
+                  <span className="text-ink-400">Not published</span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-ink-500">Description</dt>
+              <dd className="mt-1 leading-relaxed text-ink-800">{election.description || '—'}</dd>
+            </div>
+          </dl>
+          <Link to={`/elections/${id}/positions`} className="btn-secondary mt-5 w-full">
+            <ClipboardList className="h-4 w-4" /> Open positions &amp; candidates
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MiniStat({ label, value, tone = 'brand' }: { label: string; value: number; tone?: 'brand' | 'emerald' }) {
+  return (
+    <div className={`rounded-2xl border p-3.5 ${tone === 'emerald' ? 'border-emerald-100 bg-emerald-50/70' : 'border-ink-100 bg-ink-50/70'}`}>
+      <p className="font-display text-2xl font-bold text-ink-900">{value}</p>
+      <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-ink-500">
+        {tone === 'emerald' && <Clock3 className="h-3 w-3" />} {label}
+      </p>
     </div>
   );
 }

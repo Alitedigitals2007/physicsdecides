@@ -36,6 +36,9 @@ export default async function handler(req: Req, res: Res) {
       }
 
       if (req.method === 'POST') {
+        if (user.role !== 'platform_owner') {
+          return json(res, 403, { error: 'Only platform owners can compute or publish screening results' });
+        }
         const body = await getBody(req);
 
         if (body.action === 'compute') {

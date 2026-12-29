@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { CheckCircle2, AlertCircle, Search, ArrowLeft } from 'lucide-react';
+import { formatDateTime } from '../lib/schedule';
+import {
+  CheckCircle2, AlertCircle, Search, ArrowLeft, ShieldCheck, RefreshCw, Lock,
+} from 'lucide-react';
 
 export default function VerifyBallot() {
   const [params] = useSearchParams();
@@ -47,84 +50,104 @@ export default function VerifyBallot() {
   };
 
   return (
-    <div className="max-w-lg mx-auto space-y-6 py-6">
-      <div className="flex items-center justify-between">
-        <Link to="/public" className="text-brand-600 hover:underline text-sm font-medium flex items-center gap-1">
-          <ArrowLeft size={16} /> Public elections
+    <div className="relative isolate mx-auto max-w-lg py-4 sm:py-8">
+      <div className="pointer-events-none absolute -left-24 top-0 -z-10 h-64 w-64 rounded-full bg-brand-200/40 blur-3xl" />
+      <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <Link to="/public" className="link inline-flex items-center gap-1.5">
+          <ArrowLeft className="h-4 w-4" /> Public elections
         </Link>
-        <h1 className="text-2xl font-bold text-gray-900">Verify Ballot Receipt</h1>
+        <h1 className="page-title text-xl sm:text-2xl">Verify Ballot Receipt</h1>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 space-y-4">
-        <p className="text-sm text-gray-600">
-          Enter the receipt code shown after submitting your ballot. This confirms the ballot was
-          recorded and shows whether the tally has been decrypted. It does not reveal your vote.
-        </p>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Election</label>
-          <select
-            value={electionId}
-            onChange={(e) => setElectionId(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500"
-          >
-            <option value="">Select election...</option>
-            {elections.map((e: any) => (
-              <option key={e.id} value={e.id}>{e.name}</option>
-            ))}
-          </select>
+      <div className="surface animate-fade-up p-5 sm:p-7">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+            <ShieldCheck className="h-5 w-5" />
+          </span>
+          <p className="text-sm leading-relaxed text-ink-600">
+            Enter the receipt code shown after submitting your ballot. This confirms the ballot was recorded
+            and shows whether the tally has been decrypted. It does not reveal your vote.
+          </p>
         </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Receipt code</label>
-          <input
-            value={receipt}
-            onChange={(e) => setReceipt(e.target.value)}
-            placeholder="e.g. 9f2c..."
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500 font-mono text-sm"
-          />
+
+        <div className="mt-5 space-y-4">
+          <div>
+            <label className="label">Election</label>
+            <select value={electionId} onChange={(e) => setElectionId(e.target.value)} className="input">
+              <option value="">Select election...</option>
+              {elections.map((e: any) => (
+                <option key={e.id} value={e.id}>{e.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label">Receipt code</label>
+            <input
+              value={receipt}
+              onChange={(e) => setReceipt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') verify();
+              }}
+              placeholder="Paste your receipt code..."
+              className="input font-mono text-sm"
+            />
+          </div>
+          {error && (
+            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+            </div>
+          )}
+          <button onClick={verify} disabled={loading} className="btn-primary w-full">
+            {loading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+            {loading ? 'Verifying...' : 'Verify receipt'}
+          </button>
         </div>
-        {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 p-3 rounded-lg">{error}</div>}
-        <button
-          onClick={verify}
-          disabled={loading}
-          className="w-full py-2.5 bg-brand-600 hover:bg-brand-700 text-white font-medium rounded-lg flex items-center justify-center gap-2 disabled:opacity-70"
-        >
-          <Search size={16} /> {loading ? 'Verifying...' : 'Verify receipt'}
-        </button>
       </div>
 
       {result && (
-        <div className={`rounded-xl border p-5 ${result.verified ? 'bg-green-50 border-green-200' : 'bg-amber-50 border-amber-200'}`}>
+        <div
+          className={`animate-fade-up mt-4 rounded-2xl border p-5 sm:p-6 ${
+            result.verified
+              ? 'border-emerald-200 bg-emerald-50/80'
+              : 'border-amber-200 bg-amber-50/80'
+          }`}
+        >
           {result.verified ? (
             <div className="flex gap-3">
-              <CheckCircle2 className="text-green-600 shrink-0" size={22} />
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                <CheckCircle2 className="h-5 w-5" />
+              </span>
               <div>
-                <h2 className="font-semibold text-gray-900">Ballot receipt verified</h2>
-                <p className="text-sm text-gray-600 mt-1">
-                  A ballot was accepted for this election on{' '}
-                  {result.recorded_at ? new Date(result.recorded_at).toLocaleString() : 'record'}.
+                <h2 className="font-display text-base font-bold text-ink-900">Ballot receipt verified</h2>
+                <p className="mt-1 text-sm leading-relaxed text-ink-600">
+                  A ballot was accepted for this election on {formatDateTime(result.recorded_at)}.
                 </p>
-                <p className="text-sm text-gray-600 mt-1">
-                  Tally status: <span className="font-medium">{result.tally_status}</span>
-                  {result.tally_decrypted
-                    ? ' (tally decrypted)'
-                    : ' (votes not yet decrypted)'}
+                <p className="mt-1 text-sm text-ink-600">
+                  Tally status: <span className="font-semibold text-ink-800">{result.tally_status}</span>
+                  {result.tally_decrypted ? ' (tally decrypted)' : ' (votes not yet decrypted)'}
                 </p>
               </div>
             </div>
           ) : (
             <div className="flex gap-3">
-              <AlertCircle className="text-amber-600 shrink-0" size={22} />
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                <AlertCircle className="h-5 w-5" />
+              </span>
               <div>
-                <h2 className="font-semibold text-gray-900">Receipt not found</h2>
-                <p className="text-sm text-gray-600 mt-1">
-                  No ballot was recorded with this receipt for the selected election. Check the code
-                  and election.
+                <h2 className="font-display text-base font-bold text-ink-900">Receipt not found</h2>
+                <p className="mt-1 text-sm leading-relaxed text-ink-600">
+                  No ballot was recorded with this receipt for the selected election. Check the code and election.
                 </p>
               </div>
             </div>
           )}
         </div>
       )}
+
+      <div className="mt-5 flex items-start justify-center gap-2 text-center text-xs text-ink-400">
+        <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        Receipt verification only checks ballot acceptance and tally status; it never exposes vote choices.
+      </div>
     </div>
   );
 }

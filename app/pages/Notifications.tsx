@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import { Bell, Check, CheckCheck, Trash2 } from 'lucide-react';
+import { formatDateTime } from '../lib/schedule';
+import { Bell, BellOff, Check, CheckCheck, Loader2, Trash2 } from 'lucide-react';
 
 interface Notification {
   id: string;
@@ -12,12 +13,12 @@ interface Notification {
 }
 
 const TYPE_COLORS: Record<string, string> = {
-  complaint: 'bg-amber-100 text-amber-700',
-  appeal: 'bg-orange-100 text-orange-700',
-  election: 'bg-brand-100 text-brand-700',
-  tally: 'bg-purple-100 text-purple-700',
-  screening: 'bg-green-100 text-green-700',
-  officer: 'bg-blue-100 text-blue-700',
+  complaint: 'bg-amber-50 text-amber-700 ring-amber-600/15',
+  appeal: 'bg-orange-50 text-orange-700 ring-orange-600/15',
+  election: 'bg-brand-50 text-brand-700 ring-brand-600/15',
+  tally: 'bg-violet-50 text-violet-700 ring-violet-600/15',
+  screening: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15',
+  officer: 'bg-sky-50 text-sky-700 ring-sky-600/15',
 };
 
 export default function Notifications() {
@@ -26,6 +27,7 @@ export default function Notifications() {
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState('');
 
   const load = () => {
     api
@@ -46,6 +48,7 @@ export default function Notifications() {
   }, []);
 
   const markRead = async (n: Notification) => {
+    setBusyId(n.id);
     try {
       const d: any = await api.patch('/notifications', { id: n.id, is_read: !n.is_read });
       setUnread(d.unread ?? unread);
@@ -54,6 +57,8 @@ export default function Notifications() {
       );
     } catch (err: any) {
       setError(err.data?.error || 'Could not update notification');
+    } finally {
+      setBusyId('');
     }
   };
 
@@ -68,97 +73,141 @@ export default function Notifications() {
   };
 
   const remove = async (n: Notification) => {
+    setBusyId(n.id);
     try {
       const d: any = await api.del(`/notifications?id=${n.id}`);
       setItems((prev) => prev.filter((item) => item.id !== n.id));
       setUnread(d.unread ?? unread);
     } catch (err: any) {
       setError(err.data?.error || 'Could not delete notification');
+    } finally {
+      setBusyId('');
     }
   };
 
   const visible = filter === 'unread' ? items.filter((n) => !n.is_read) : items;
 
   return (
-    <div className="max-w-3xl mx-auto space-y-5">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-          <Bell size={22} className="text-brand-600" /> Notifications
-          {unread > 0 && (
-            <span className="text-xs bg-red-500 text-white rounded-full px-2 py-0.5">{unread}</span>
-          )}
-        </h1>
-        <div className="flex items-center gap-2">
-          <div className="flex border border-gray-200 rounded-lg overflow-hidden text-sm">
+    <div className="mx-auto max-w-3xl space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+            <Bell className="h-5 w-5" />
+            {unread > 0 && (
+              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-white">
+                {unread > 99 ? '99+' : unread}
+              </span>
+            )}
+          </span>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-600">Updates</p>
+            <h1 className="page-title">Notifications</h1>
+            <p className="page-subtitle">Stay on top of elections, complaints, appeals and screening activity.</p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl border border-ink-200 bg-white p-1 shadow-sm">
             <button
               onClick={() => setFilter('all')}
-              className={`px-3 py-1.5 ${filter === 'all' ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                filter === 'all' ? 'bg-ink-900 text-white shadow-sm' : 'text-ink-500 hover:bg-ink-50 hover:text-ink-800'
+              }`}
             >
               All
             </button>
             <button
               onClick={() => setFilter('unread')}
-              className={`px-3 py-1.5 ${filter === 'unread' ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                filter === 'unread' ? 'bg-ink-900 text-white shadow-sm' : 'text-ink-500 hover:bg-ink-50 hover:text-ink-800'
+              }`}
             >
-              Unread
+              Unread {unread > 0 && <span className="ml-0.5 opacity-80">({unread})</span>}
             </button>
           </div>
           <button
             onClick={markAll}
             disabled={unread === 0}
-            className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 flex items-center gap-1"
+            className="btn-secondary btn-sm"
           >
-            <CheckCheck size={15} /> Mark all read
+            <CheckCheck className="h-3.5 w-3.5" /> Mark all read
           </button>
         </div>
       </div>
 
-      {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 p-3 rounded-lg">{error}</div>}
+      {error && (
+        <div className="animate-fade-up rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">
+          {error}
+        </div>
+      )}
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100">
+      <div className="surface animate-fade-up overflow-hidden">
         {loading ? (
-          <p className="p-6 text-sm text-gray-500 text-center">Loading...</p>
+          <div className="flex flex-col items-center justify-center gap-2 p-10 text-sm text-ink-500">
+            <Loader2 className="h-5 w-5 animate-spin text-brand-500" />
+            Loading notifications...
+          </div>
         ) : visible.length === 0 ? (
-          <p className="p-6 text-sm text-gray-500 text-center">
-            {filter === 'unread' ? 'No unread notifications.' : 'No notifications yet.'}
-          </p>
+          <div className="p-10 text-center">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-ink-100 text-ink-400">
+              <BellOff className="h-5 w-5" />
+            </span>
+            <p className="mt-3 text-sm font-medium text-ink-700">
+              {filter === 'unread' ? 'You are all caught up' : 'No notifications yet'}
+            </p>
+            <p className="mt-1 text-xs text-ink-400">
+              {filter === 'unread'
+                ? 'New updates will appear here when there is activity to review.'
+                : 'Activity from your elections and screening exercises will show up here.'}
+            </p>
+          </div>
         ) : (
-          visible.map((n) => (
-            <div
-              key={n.id}
-              className={`p-4 flex items-start gap-3 ${n.is_read ? '' : 'bg-brand-50/40'}`}
-            >
-              <span className={`mt-0.5 w-2 h-2 rounded-full shrink-0 ${n.is_read ? 'bg-transparent' : 'bg-brand-600'}`} />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <p className={`text-sm ${n.is_read ? 'text-gray-700' : 'text-gray-900 font-semibold'}`}>
-                    {n.title}
-                  </p>
-                  <span className={`text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded font-medium ${TYPE_COLORS[n.type] || 'bg-gray-100 text-gray-600'}`}>
-                    {n.type}
-                  </span>
+          <div className="divide-y divide-ink-100">
+            {visible.map((n) => (
+              <div
+                key={n.id}
+                className={`flex items-start gap-3 p-4 transition sm:p-5 ${
+                  n.is_read ? 'bg-white hover:bg-ink-50/60' : 'bg-brand-50/40 hover:bg-brand-50/70'
+                }`}
+              >
+                <span
+                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.is_read ? 'bg-ink-200' : 'bg-brand-600'}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className={`text-sm ${n.is_read ? 'font-medium text-ink-700' : 'font-semibold text-ink-900'}`}>
+                      {n.title}
+                    </p>
+                    <span
+                      className={`badge ring-1 ring-inset ${TYPE_COLORS[n.type] || 'bg-ink-100 text-ink-600 ring-ink-200'}`}
+                    >
+                      {n.type}
+                    </span>
+                  </div>
+                  <p className="mt-1 break-words text-sm leading-relaxed text-ink-600">{n.message}</p>
+                  <p className="mt-1.5 text-xs text-ink-400">{formatDateTime(n.created_at)}</p>
                 </div>
-                <p className="text-sm text-gray-600 mt-0.5 break-words">{n.message}</p>
-                <p className="text-xs text-gray-400 mt-1">{new Date(n.created_at).toLocaleString()}</p>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    onClick={() => markRead(n)}
+                    disabled={busyId === n.id}
+                    className="rounded-lg p-2 text-ink-400 transition hover:bg-ink-100 hover:text-brand-600 disabled:opacity-50"
+                    title={n.is_read ? 'Mark unread' : 'Mark read'}
+                  >
+                    {busyId === n.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                  </button>
+                  <button
+                    onClick={() => remove(n)}
+                    disabled={busyId === n.id}
+                    className="rounded-lg p-2 text-ink-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                    title="Delete"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  onClick={() => markRead(n)}
-                  className="p-1.5 text-gray-500 hover:text-brand-600 hover:bg-gray-100 rounded"
-                  title={n.is_read ? 'Mark unread' : 'Mark read'}
-                >
-                  <Check size={15} />
-                </button>
-                <button
-                  onClick={() => remove(n)}
-                  className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-gray-100 rounded"
-                  title="Delete"
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </div>
     </div>

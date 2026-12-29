@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { ArrowLeft, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
 
 export default function AuthVerify() {
   const [params] = useSearchParams();
@@ -25,16 +26,38 @@ export default function AuthVerify() {
   }, [token, refresh, navigate]);
 
   return (
-    <div className="flex min-h-[60vh] items-center justify-center">
-      <div className="bg-white p-8 rounded-xl border border-gray-200 shadow-sm max-w-md w-full text-center">
+    <div className="relative isolate flex min-h-[60vh] items-center justify-center py-8">
+      <div className="pointer-events-none absolute -left-20 top-10 -z-10 h-64 w-64 rounded-full bg-brand-200/40 blur-3xl" />
+      <div className="pointer-events-none absolute -right-16 bottom-0 -z-10 h-52 w-52 rounded-full bg-accent-400/20 blur-3xl" />
+
+      <div className="surface animate-fade-up w-full max-w-md p-7 text-center sm:p-9">
         {error ? (
           <>
-            <h2 className="text-lg font-bold text-red-600">Sign-in failed</h2>
-            <p className="text-gray-600 text-sm mt-2">{error}</p>
-            <Link to="/login" className="mt-4 inline-block text-brand-600 hover:underline">Back to login</Link>
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+              <ShieldAlert className="h-7 w-7" />
+            </span>
+            <h1 className="page-title mt-5 text-2xl">Sign-in failed</h1>
+            <p className="mt-2 text-sm leading-relaxed text-ink-500">{error}</p>
+            <Link to="/login" className="btn-primary mt-6 w-full">
+              <ArrowLeft className="h-4 w-4" /> Back to login
+            </Link>
+            <p className="mt-4 text-xs text-ink-400">
+              Sign-in links expire quickly. Request a fresh one from the login page.
+            </p>
           </>
         ) : (
-          <p className="text-gray-600">Verifying your sign-in link...</p>
+          <>
+            <span className="relative mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+              <ShieldCheck className="h-7 w-7" />
+              <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-soft">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-600" />
+              </span>
+            </span>
+            <h1 className="page-title mt-5 text-2xl">Verifying your link</h1>
+            <p className="mt-2 text-sm text-ink-500">
+              Hold tight while we securely activate your session and take you to the dashboard.
+            </p>
+          </>
         )}
       </div>
     </div>

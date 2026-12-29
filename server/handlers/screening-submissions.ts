@@ -2,7 +2,7 @@ import { Req, Res } from '../lib/response';
 import { db } from '../../lib/db';
 import { withAuth } from '../lib/auth';
 import { json, handleError, getBody } from '../lib/response';
-import { screeningSubmissions } from '../../db/schema';
+import { screeningApplicants, screeningSubmissions } from '../../db/schema';
 import { auditLog } from '../../lib/audit';
 import { eq } from 'drizzle-orm';
 
@@ -27,11 +27,31 @@ export default async function handler(req: Req, res: Res) {
       }
 
       if (req.method === 'POST') {
-        const body = await getBody(req);
+        const body = await getBody<Record<string, any>>(req);
         if (!body.applicant_id) return json(res, 400, { error: 'applicant_id required' });
-        const [submission] = await db.insert(screeningSubmissions).values(body).returning();
+        const [applicant] = await db.select().from(screeningApplicants).where(eq(screeningApplicants.id, body.applicant_id));
+        if (!applicant) return json(res, 404, { error: 'Applicant not found' });
+        const [existing] = await db
+          .select()
+          .from(screeningSubmissions)
+          .where(eq(screeningSubmissions.applicant_id, body.applicant_id));
+        if (existing) {
+          return json(res, 200, { submission: existing, existed: true });
+        }
+        const submissionData =
+          body.submission_data && typeof body.submission_data === 'object'
+            ? body.submission_data
+            : applicant.submission_data || {};
+        const [submission] = await db.insert(screeningSubmissions).values({
+          applicant_id: body.applicant_id,
+          submission_data: submissionData,
+        }).returning();
         await auditLog({ actorId: user.id, action: 'screening_submission_created', affectedRecord: 'screening_submissions', affectedRecordId: submission.id, metadata: { applicant_id: body.applicant_id } });
         return json(res, 201, { submission });
+      }
+
+      if (user.role !== 'platform_owner') {
+        return json(res, 403, { error: 'Only platform owners can remove submissions' });
       }
 
       if (req.method === 'DELETE' && id) {

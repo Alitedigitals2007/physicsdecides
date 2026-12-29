@@ -9,10 +9,15 @@ import {
   spentCredentials,
   anonymousVotingCredentials,
 } from '../../db/schema';
-import { sendAccreditationEmail } from '../../lib/email';
-import { generateSecureToken, hashToken, expiresInMinutes } from '../../lib/tokens';
+import { generateSecureToken, hashToken } from '../../lib/tokens';
 import { auditLog } from '../../lib/audit';
-import { eq, desc, and, isNull } from 'drizzle-orm';
+import {
+  ensureAccreditationCredential,
+  getVoterCredentialHistory,
+  markVoterAccredited,
+  trySendAccreditationEmail,
+} from '../lib/accreditation';
+import { eq, desc, and, inArray, ne } from 'drizzle-orm';
 
 export default async function handler(req: Req, res: Res) {
   try {
@@ -37,6 +42,10 @@ export default async function handler(req: Req, res: Res) {
         .select()
         .from(elections)
         .where(eq(elections.id, cred.election_id));
+      const history = await getVoterCredentialHistory(cred.voter_id, cred.election_id);
+      if (history.some((c) => c.status === 'used')) {
+        return json(res, 400, { error: 'This voter has already accredited for this election' });
+      }
       return json(res, 200, { valid: true, voter, election, credentialId: cred.id });
     }
 
@@ -55,15 +64,27 @@ export default async function handler(req: Req, res: Res) {
         if (new Date(cred.expires_at) < new Date()) {
           return json(res, 400, { error: 'Credential expired' });
         }
+        const history = await getVoterCredentialHistory(cred.voter_id, cred.election_id);
+        if (history.some((c) => c.status === 'used' && c.id !== credentialId)) {
+          return json(res, 400, { error: 'This voter has already accredited for this election' });
+        }
         await db
           .update(accreditationCredentials)
           .set({ status: 'used', used_at: new Date() })
           .where(eq(accreditationCredentials.id, credentialId));
-        await db.insert(spentCredentials).values({ credential_id: credentialId });
         await db
-          .update(voters)
-          .set({ is_accredited: true })
-          .where(eq(voters.id, cred.voter_id));
+          .update(accreditationCredentials)
+          .set({ status: 'revoked' })
+          .where(
+            and(
+              eq(accreditationCredentials.voter_id, cred.voter_id),
+              eq(accreditationCredentials.election_id, cred.election_id),
+              eq(accreditationCredentials.status, 'pending'),
+              ne(accreditationCredentials.id, credentialId)
+            )
+          );
+        await db.insert(spentCredentials).values({ credential_id: credentialId });
+        await markVoterAccredited(cred.voter_id);
 
         // Issue an anonymous voting credential. The raw token is returned once
         // and only its hash is stored, so the ballot box cannot join it back
@@ -131,7 +152,7 @@ export default async function handler(req: Req, res: Res) {
           return json(res, 200, { credential: cred });
         }
 
-        if (body.action === 'issue') {
+        if (body.action === 'issue' || body.action === 'resend') {
           const [voter] = await db
             .select()
             .from(voters)
@@ -143,35 +164,41 @@ export default async function handler(req: Req, res: Res) {
             .from(elections)
             .where(eq(elections.id, electionId));
           if (!election) return json(res, 404, { error: 'Election not found' });
-          const token = generateSecureToken();
-          const [cred] = await db
-            .insert(accreditationCredentials)
-            .values({
-              voter_id: voter.id,
-              election_id: electionId,
-              token,
-              expires_at: expiresInMinutes(60 * 48),
-            })
-            .returning();
-          const link = `${process.env.APP_URL || 'http://localhost:5173'}/accreditation?token=${token}`;
-          let emailSent = true;
-          try {
-            await sendAccreditationEmail(voter.email, election.name, link);
-          } catch (err) {
-            emailSent = false;
-            console.error('Accreditation email failed', err);
+          const result = await ensureAccreditationCredential(voter.id, electionId, {
+            forceNew: body.force_new === true,
+          });
+          if (result.alreadyUsed || !result.link) {
+            return json(res, 409, {
+              error: 'This voter has already used their accreditation link and cast access.',
+              credential: result.credential,
+            });
           }
+          if (body.auto_accredit !== false) await markVoterAccredited(voter.id);
+          const shouldSend = body.send_email !== false;
+          const emailSent = shouldSend
+            ? await trySendAccreditationEmail(voter.email, election.name, result.link)
+            : false;
           await auditLog({
             actorId: user.id,
-            action: 'accreditation_issued',
+            action: body.action === 'resend' ? 'accreditation_resent' : 'accreditation_issued',
             affectedRecord: 'accreditation_credentials',
-            affectedRecordId: cred.id,
-            metadata: { election_id: electionId, voter_id: voter.id },
+            affectedRecordId: result.credential.id,
+            metadata: {
+              election_id: electionId,
+              voter_id: voter.id,
+              reused: result.reused,
+              email_sent: emailSent,
+            },
           });
-          return json(res, 201, { credential: cred, link, emailSent });
+          return json(res, body.action === 'resend' ? 200 : 201, {
+            credential: result.credential,
+            link: result.link,
+            emailSent,
+            reused: result.reused,
+          });
         }
 
-        if (body.action === 'issue_bulk') {
+        if (body.action === 'issue_bulk' || body.action === 'send_vote_links') {
           const electionId = body.election_id;
           if (!electionId) return json(res, 400, { error: 'election_id required' });
           const [election] = await db
@@ -179,33 +206,74 @@ export default async function handler(req: Req, res: Res) {
             .from(elections)
             .where(eq(elections.id, electionId));
           if (!election) return json(res, 404, { error: 'Election not found' });
-          const votersList = await db
+          const ids: string[] = Array.isArray(body.ids)
+            ? body.ids.filter((x: unknown) => typeof x === 'string')
+            : [];
+          const accreditedOnly =
+            body.accredited_only !== undefined
+              ? body.accredited_only === true
+              : body.action === 'send_vote_links';
+
+          const filters = [eq(voters.election_id, electionId)];
+          if (ids.length) filters.push(inArray(voters.id, ids));
+          if (accreditedOnly) filters.push(eq(voters.is_accredited, true));
+          const targetVoters = await db
             .select()
             .from(voters)
-            .where(and(eq(voters.election_id, electionId), eq(voters.is_accredited, false)));
-          const issued: Array<{ voterId: string; link: string }> = [];
-          for (const voter of votersList) {
-            const token = generateSecureToken();
-            await db.insert(accreditationCredentials).values({
-              voter_id: voter.id,
-              election_id: electionId,
-              token,
-              expires_at: expiresInMinutes(60 * 48),
+            .where(and(...filters));
+
+          const issued: Array<{
+            voterId: string;
+            full_name: string;
+            email: string;
+            link: string;
+            reused: boolean;
+            emailSent: boolean;
+          }> = [];
+          const alreadyUsed: string[] = [];
+          const shouldSend = body.send_email !== false;
+          const autoAccredit = body.auto_accredit !== false;
+
+          for (const voter of targetVoters) {
+            const result = await ensureAccreditationCredential(voter.id, electionId);
+            if (result.alreadyUsed || !result.link) {
+              alreadyUsed.push(voter.id);
+              continue;
+            }
+            if (autoAccredit) await markVoterAccredited(voter.id);
+            const emailSent = shouldSend
+              ? await trySendAccreditationEmail(voter.email, election.name, result.link)
+              : false;
+            issued.push({
+              voterId: voter.id,
+              full_name: voter.full_name,
+              email: voter.email,
+              link: result.link,
+              reused: result.reused,
+              emailSent,
             });
-            const link = `${process.env.APP_URL || 'http://localhost:5173'}/accreditation?token=${token}`;
-            await sendAccreditationEmail(voter.email, election.name, link).catch((err) =>
-              console.error('Accreditation email failed for', voter.email, err)
-            );
-            issued.push({ voterId: voter.id, link });
           }
+
           await auditLog({
             actorId: user.id,
-            action: 'accreditation_bulk_issued',
+            action:
+              body.action === 'send_vote_links'
+                ? 'vote_links_sent'
+                : 'accreditation_bulk_issued',
             affectedRecord: 'elections',
             affectedRecordId: electionId,
-            metadata: { count: issued.length },
+            metadata: {
+              count: issued.length,
+              already_used: alreadyUsed.length,
+              emails_sent: issued.filter((i) => i.emailSent).length,
+            },
           });
-          return json(res, 201, { issuedCount: issued.length, issued });
+          return json(res, 201, {
+            issuedCount: issued.length,
+            issued,
+            alreadyUsedCount: alreadyUsed.length,
+            emailsSent: issued.filter((i) => i.emailSent).length,
+          });
         }
 
         return json(res, 400, { error: 'Unknown action' });

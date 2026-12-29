@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import { History, Download, Search } from 'lucide-react';
+import { formatDateTime } from '../lib/schedule';
+import {
+  ChevronLeft, ChevronRight, Download, FileSpreadsheet, History, Loader2, RotateCcw, Search,
+} from 'lucide-react';
 
 interface AuditFilters {
   q: string;
@@ -22,12 +25,22 @@ const initialFilters: AuditFilters = {
   offset: 0,
 };
 
+function initials(name?: string, email?: string) {
+  const source = (name || email || 'S').trim();
+  return source
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('') || 'S';
+}
+
 export default function AuditLogs() {
   const [filters, setFilters] = useState<AuditFilters>(initialFilters);
   const [applied, setApplied] = useState<AuditFilters>(initialFilters);
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [exporting, setExporting] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -62,9 +75,15 @@ export default function AuditLogs() {
     setApplied({ ...filters, offset: 0 });
   };
 
+  const resetFilters = () => {
+    setFilters(initialFilters);
+    setApplied(initialFilters);
+  };
+
   const exportFile = async (format: 'csv' | 'xlsx') => {
     setError('');
     const label = format === 'csv' ? 'CSV' : 'Excel';
+    setExporting(format);
     try {
       const params = new URLSearchParams();
       if (applied.q) params.set('q', applied.q);
@@ -90,136 +109,274 @@ export default function AuditLogs() {
       URL.revokeObjectURL(url);
     } catch (err: any) {
       setError(err.message || `${label} export failed`);
+    } finally {
+      setExporting('');
     }
   };
 
   const page = Math.floor(applied.offset / applied.limit) + 1;
+  const hasFilters = Boolean(applied.q || applied.action || applied.affectedRecord || applied.from || applied.to);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <History size={22} className="text-brand-600" />
-          <h1 className="text-2xl font-bold text-gray-900">Audit Logs</h1>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+            <History className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-600">Compliance</p>
+            <h1 className="page-title">Audit Logs</h1>
+            <p className="page-subtitle">Trace every privileged action across elections, screening and access control.</p>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={() => exportFile('csv')} className="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-sm font-medium rounded-lg">
-            <Download size={16} className="inline mr-1" /> Export CSV
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          <button
+            onClick={() => exportFile('csv')}
+            disabled={Boolean(exporting)}
+            className="btn-secondary"
+          >
+            {exporting === 'csv' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            Export CSV
           </button>
-          <button onClick={() => exportFile('xlsx')} className="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-sm font-medium rounded-lg">
-            <Download size={16} className="inline mr-1" /> Export Excel
+          <button
+            onClick={() => exportFile('xlsx')}
+            disabled={Boolean(exporting)}
+            className="btn-secondary"
+          >
+            {exporting === 'xlsx' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
+            Export Excel
           </button>
         </div>
       </div>
 
-      {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 p-3 rounded-lg">{error}</div>}
+      {error && (
+        <div className="animate-fade-up rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">{error}</div>
+      )}
 
-      <form onSubmit={applySearch} className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
-        <div className="md:col-span-2">
-          <label className="block text-sm font-medium text-gray-700 mb-1">Search</label>
-          <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder="action, record, reason..." className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500" />
+      <form onSubmit={applySearch} className="surface animate-fade-up grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
+        <div className="sm:col-span-2">
+          <label className="label">Search</label>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+            <input
+              value={filters.q}
+              onChange={(e) => setFilters({ ...filters, q: e.target.value })}
+              placeholder="action, record, reason..."
+              className="input pl-10"
+            />
+          </div>
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Action</label>
-          <input value={filters.action} onChange={(e) => setFilters({ ...filters, action: e.target.value })} placeholder="e.g. login" className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500" />
+          <label className="label">Action</label>
+          <input
+            value={filters.action}
+            onChange={(e) => setFilters({ ...filters, action: e.target.value })}
+            placeholder="e.g. login"
+            className="input"
+          />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Affected record</label>
-          <input value={filters.affectedRecord} onChange={(e) => setFilters({ ...filters, affectedRecord: e.target.value })} placeholder="e.g. elections" className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500" />
+          <label className="label">Affected record</label>
+          <input
+            value={filters.affectedRecord}
+            onChange={(e) => setFilters({ ...filters, affectedRecord: e.target.value })}
+            placeholder="e.g. elections"
+            className="input"
+          />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">From</label>
-          <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500" />
+          <label className="label">From</label>
+          <input
+            type="date"
+            value={filters.from}
+            onChange={(e) => setFilters({ ...filters, from: e.target.value })}
+            className="input"
+          />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">To</label>
-          <input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500" />
+          <label className="label">To</label>
+          <input
+            type="date"
+            value={filters.to}
+            onChange={(e) => setFilters({ ...filters, to: e.target.value })}
+            className="input"
+          />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Page size</label>
-          <select value={filters.limit} onChange={(e) => setFilters({ ...filters, limit: Number(e.target.value) })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-500">
+          <label className="label">Page size</label>
+          <select
+            value={filters.limit}
+            onChange={(e) => setFilters({ ...filters, limit: Number(e.target.value) })}
+            className="input"
+          >
             {[50, 100, 250, 500].map((n) => (
-              <option key={n} value={n}>{n}</option>
+              <option key={n} value={n}>{n} rows</option>
             ))}
           </select>
         </div>
-        <div className="md:col-span-2">
-          <button type="submit" className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium rounded-lg">
-            <Search size={16} className="inline mr-1" /> Apply filters
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:col-span-5">
+          <button type="submit" className="btn-primary">
+            <Search className="h-4 w-4" /> Apply filters
+          </button>
+          <button type="button" onClick={resetFilters} className="btn-secondary">
+            <RotateCcw className="h-4 w-4" /> Reset
           </button>
         </div>
       </form>
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-200 text-left">
-                <th className="px-3 py-2 text-gray-500 font-medium">Timestamp</th>
-                <th className="px-3 py-2 text-gray-500 font-medium">Actor</th>
-                <th className="px-3 py-2 text-gray-500 font-medium">Action</th>
-                <th className="px-3 py-2 text-gray-500 font-medium">Record</th>
-                <th className="px-3 py-2 text-gray-500 font-medium">Reason</th>
-                <th className="px-3 py-2 text-gray-500 font-medium">Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={6} className="px-3 py-8 text-center text-gray-500">Loading...</td></tr>
-              ) : logs.length ? (
-                logs.map((log: any) => (
-                  <tr key={log.id} className="border-b border-gray-100 align-top">
-                    <td className="px-3 py-2 text-gray-600 whitespace-nowrap">{new Date(log.timestamp).toLocaleString()}</td>
-                    <td className="px-3 py-2 text-gray-700">
-                      {log.actor_name || log.actor_email ? (
-                        <>
-                          <div className="font-medium text-gray-900">{log.actor_name || '—'}</div>
-                          <div className="text-xs text-gray-500">{log.actor_email}</div>
-                        </>
-                      ) : (
-                        <span className="text-gray-400">system</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-gray-900 font-medium">{log.action}</td>
-                    <td className="px-3 py-2 text-gray-600">
-                      <div>{log.affected_record}</div>
-                      {log.affected_record_id && <div className="text-xs text-gray-400 break-all">{log.affected_record_id}</div>}
-                    </td>
-                    <td className="px-3 py-2 text-gray-600">{log.reason || '—'}</td>
-                    <td className="px-3 py-2 text-gray-600">
-                      {log.metadata ? (
-                        <details>
-                          <summary className="cursor-pointer text-brand-600 text-xs font-medium">View</summary>
-                          <pre className="mt-1 text-xs bg-gray-50 border border-gray-200 rounded p-2 max-w-xs overflow-x-auto">{JSON.stringify(log.metadata, null, 2)}</pre>
-                        </details>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr><td colSpan={6} className="px-3 py-8 text-center text-gray-500">No audit logs match the filters.</td></tr>
-              )}
-            </tbody>
-          </table>
+      <div className="surface animate-fade-up overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 px-5 py-4 sm:px-6">
+          <div className="flex items-center gap-2">
+            <History className="h-4 w-4 text-brand-600" />
+            <h2 className="section-title">Activity trail</h2>
+          </div>
+          <span className="badge-neutral">
+            {logs.length} row{logs.length === 1 ? '' : 's'}{hasFilters ? ' · filtered' : ''}
+          </span>
         </div>
-        <div className="flex items-center justify-between mt-4">
-          <span className="text-sm text-gray-500">Page {page}</span>
+
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 p-10 text-sm text-ink-500">
+            <Loader2 className="h-5 w-5 animate-spin text-brand-500" /> Loading audit logs...
+          </div>
+        ) : logs.length === 0 ? (
+          <div className="p-10 text-center">
+            <History className="mx-auto h-8 w-8 text-ink-300" />
+            <p className="mt-2 text-sm text-ink-500">No audit logs match the filters.</p>
+          </div>
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto lg:block">
+              <table className="data-table" style={{ minWidth: 900 }}>
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Actor</th>
+                    <th>Action</th>
+                    <th>Record</th>
+                    <th>Reason</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {logs.map((log: any) => (
+                    <tr key={log.id} className="align-top">
+                      <td className="whitespace-nowrap text-xs text-ink-500">{formatDateTime(log.timestamp)}</td>
+                      <td>
+                        {log.actor_name || log.actor_email ? (
+                          <div className="flex items-center gap-2.5">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[11px] font-bold text-brand-700">
+                              {initials(log.actor_name, log.actor_email)}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="font-medium text-ink-900">{log.actor_name || '—'}</div>
+                              <div className="break-all text-xs text-ink-400">{log.actor_email}</div>
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="badge-neutral">system</span>
+                        )}
+                      </td>
+                      <td>
+                        <span className="badge-info">{log.action}</span>
+                      </td>
+                      <td>
+                        <div className="text-ink-700">{log.affected_record || '—'}</div>
+                        {log.affected_record_id && (
+                          <div className="mt-0.5 max-w-[12rem] break-all font-mono text-[11px] text-ink-400">
+                            {log.affected_record_id}
+                          </div>
+                        )}
+                      </td>
+                      <td className="max-w-[14rem] break-words text-ink-600">{log.reason || '—'}</td>
+                      <td>
+                        {log.metadata ? (
+                          <details>
+                            <summary className="cursor-pointer text-xs font-semibold text-brand-600 hover:underline">
+                              View
+                            </summary>
+                            <pre className="mt-2 max-w-xs overflow-x-auto rounded-lg border border-ink-200 bg-ink-50 p-2.5 font-mono text-[11px] text-ink-700">
+                              {JSON.stringify(log.metadata, null, 2)}
+                            </pre>
+                          </details>
+                        ) : (
+                          <span className="text-ink-300">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="divide-y divide-ink-100 lg:hidden">
+              {logs.map((log: any) => (
+                <div key={log.id} className="space-y-2.5 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="badge-info break-all">{log.action}</span>
+                    <span className="shrink-0 text-right text-[11px] text-ink-400">{formatDateTime(log.timestamp)}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[11px] font-bold text-brand-700">
+                      {log.actor_name || log.actor_email ? initials(log.actor_name, log.actor_email) : 'S'}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-ink-900">
+                        {log.actor_name || (log.actor_email ? log.actor_email : 'System')}
+                      </p>
+                      {log.actor_name && log.actor_email && (
+                        <p className="break-all text-xs text-ink-400">{log.actor_email}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-ink-50 p-3 text-sm">
+                    <p className="text-xs text-ink-400">Record</p>
+                    <p className="mt-0.5 break-words text-ink-700">{log.affected_record || '—'}</p>
+                    {log.affected_record_id && (
+                      <p className="mt-0.5 break-all font-mono text-[11px] text-ink-400">{log.affected_record_id}</p>
+                    )}
+                    {log.reason && (
+                      <>
+                        <p className="mt-2 text-xs text-ink-400">Reason</p>
+                        <p className="mt-0.5 break-words text-ink-700">{log.reason}</p>
+                      </>
+                    )}
+                  </div>
+                  {log.metadata && (
+                    <details>
+                      <summary className="cursor-pointer text-xs font-semibold text-brand-600 hover:underline">
+                        View metadata
+                      </summary>
+                      <pre className="mt-2 overflow-x-auto rounded-lg border border-ink-200 bg-ink-950 p-3 font-mono text-[11px] leading-relaxed text-ink-100">
+                        {JSON.stringify(log.metadata, null, 2)}
+                      </pre>
+                    </details>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        <div className="flex items-center justify-between gap-3 border-t border-ink-100 px-5 py-3.5 sm:px-6">
+          <span className="text-xs text-ink-500">
+            Page {page} · {logs.length} row{logs.length === 1 ? '' : 's'} per page
+          </span>
           <div className="flex gap-2">
             <button
               onClick={() => setApplied({ ...applied, offset: Math.max(0, applied.offset - applied.limit) })}
               disabled={applied.offset === 0 || loading}
-              className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-sm font-medium rounded-lg disabled:opacity-50"
+              className="btn-secondary btn-sm"
             >
-              Previous
+              <ChevronLeft className="h-3.5 w-3.5" /> Previous
             </button>
             <button
               onClick={() => setApplied({ ...applied, offset: applied.offset + applied.limit })}
               disabled={logs.length < applied.limit || loading}
-              className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-sm font-medium rounded-lg disabled:opacity-50"
+              className="btn-secondary btn-sm"
             >
-              Next
+              Next <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>

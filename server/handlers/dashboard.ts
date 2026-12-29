@@ -44,7 +44,7 @@ export default async function handler(req: Req, res: Res) {
       }
 
       let electionList = await db
-        .select({ id: elections.id, status: elections.status })
+        .select({ id: elections.id, name: elections.name, status: elections.status })
         .from(elections);
       if (user.role === 'election_officer') {
         const assigned = await db
@@ -59,7 +59,7 @@ export default async function handler(req: Req, res: Res) {
 
       const voterRows = electionIds.length
         ? await db
-            .select({ is_accredited: voters.is_accredited })
+            .select({ id: voters.id, election_id: voters.election_id, is_accredited: voters.is_accredited })
             .from(voters)
             .where(inArray(voters.election_id, electionIds))
         : [];
@@ -93,18 +93,42 @@ export default async function handler(req: Req, res: Res) {
         .orderBy(desc(auditLogs.timestamp))
         .limit(10);
 
-      // Ballot counts (votes cast) across accessible elections
-      let totalVoted = 0;
-      if (electionIds.length) {
-        const ballotRows = await db
-          .select()
-          .from(encryptedBallots)
-          .where(inArray(encryptedBallots.election_id, electionIds));
-        totalVoted = ballotRows.length;
+      // Ballot counts per election (votes cast)
+      const ballotRows = electionIds.length
+        ? await db
+            .select({ id: encryptedBallots.id, election_id: encryptedBallots.election_id })
+            .from(encryptedBallots)
+            .where(inArray(encryptedBallots.election_id, electionIds))
+        : [];
+      const votesByElection: Record<string, number> = {};
+      for (const b of ballotRows) {
+        votesByElection[b.election_id] = (votesByElection[b.election_id] || 0) + 1;
       }
 
+      const totalVoted = Object.values(votesByElection).reduce((a: number, b: number) => a + b, 0);
+
+      // Per-election breakdown for live / ongoing elections
+      const perElection = electionList.map((el: any) => {
+        const evoters = voterRows.filter((v) => v.election_id === el.id);
+        const registered = evoters.length;
+        const accredited = evoters.filter((v) => v.is_accredited).length;
+        const voted = votesByElection[el.id] || 0;
+        const yetToVote = Math.max(0, accredited - voted);
+        const turnoutPercent = accredited > 0 ? Math.round((voted / accredited) * 100) : 0;
+        return {
+          id: el.id,
+          name: el.name,
+          status: el.status,
+          registered,
+          accredited,
+          voted,
+          yetToVote,
+          turnoutPercent,
+        };
+      });
+
       const totalAccredited = voterRows.filter((v) => v.is_accredited).length;
-      const yetToVote = totalAccredited - totalVoted;
+      const yetToVote = Math.max(0, totalAccredited - totalVoted);
 
       return json(res, 200, {
         elections: {
@@ -123,10 +147,11 @@ export default async function handler(req: Req, res: Res) {
         },
         screening: { inProgress: screeningInProgress },
         officers: { count: officerCount },
+        live: perElection,
         recentActivity,
       });
-    });
-  } catch (error) {
+  });
+} catch (error) {
     await handleError(res, error);
   }
 }

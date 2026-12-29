@@ -147,6 +147,47 @@ export default function Dashboard() {
         </div>
       )}
 
+      {!loading && (stats?.live || []).filter((l: any) => l.status === 'voting').length > 0 && (
+        <div className="surface animate-fade-up overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-ink-100 px-5 py-4 sm:px-6">
+            <Vote className="h-4 w-4 text-brand-600" />
+            <div>
+              <h2 className="font-display text-base font-bold text-ink-900">Live voter turnout</h2>
+              <p className="mt-0.5 text-xs text-ink-500">Ongoing elections — updates every 15 seconds.</p>
+            </div>
+          </div>
+          <div className="divide-y divide-ink-100">
+            {(stats?.live || [])
+              .filter((l: any) => l.status === 'voting')
+              .map((el: any) => {
+                const pct = Math.min(100, Math.max(0, Number(el.turnoutPercent) || 0));
+                return (
+                  <div key={el.id} className="px-5 py-4 sm:px-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Link to={`/elections/${el.id}`} className="text-sm font-semibold text-ink-900 hover:text-brand-600">
+                        {el.name}
+                      </Link>
+                      <span className="font-display text-sm font-bold text-brand-700">{pct}% turnout</span>
+                    </div>
+                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-ink-100">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-brand-500 to-cyan-400 transition-all duration-700"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-500">
+                      <span><strong className="text-ink-800">{el.voted}</strong> voted</span>
+                      <span><strong className="text-ink-800">{el.yetToVote}</strong> accredited yet to vote</span>
+                      <span><strong className="text-ink-800">{el.accredited}</strong> accredited</span>
+                      <span><strong className="text-ink-800">{el.registered}</strong> registered</span>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="surface animate-fade-up overflow-hidden">
           <div className="flex items-center justify-between border-b border-ink-100 px-5 py-4 sm:px-6">

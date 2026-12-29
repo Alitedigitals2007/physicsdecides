@@ -284,7 +284,7 @@ export default function Voters() {
       }
       if (res.links?.length) {
         setLinkResults(res.links);
-        setLinkSummary(`${res.links.length} voting link(s) generated • ${res.links.filter((l: any) => l.emailSent).length} email(s) sent`);
+        setLinkSummary(`${res.links.length} accreditation link(s) generated • ${res.links.filter((l: any) => l.emailSent).length} email(s) sent`);
       }
       setBulkText('');
       load();
@@ -344,10 +344,10 @@ export default function Voters() {
       setLinkResults([
         { voterId: voter.id, full_name: voter.full_name, email: voter.email, link: res.link, emailSent: res.emailSent, reused: res.reused },
       ]);
-      setLinkSummary(res.emailSent ? `Voting link emailed to ${voter.email}` : `Voting link ready for ${voter.full_name} (email not sent)`);
+      setLinkSummary(res.emailSent ? `Accreditation link emailed to ${voter.email}` : `Accreditation link ready for ${voter.full_name} (email not sent)`);
       load();
     } catch (err: any) {
-      setError(err.data?.error || 'Could not send voting link');
+      setError(err.data?.error || 'Could not send accreditation link');
     } finally {
       setBusy('');
     }
@@ -391,12 +391,12 @@ export default function Voters() {
       setLinkResults(results);
       const sentEmails = results.filter((r: LinkResult) => r.emailSent).length;
       setLinkSummary(
-        `${results.length} voting link(s) ready • ${sentEmails} email(s) sent${res.alreadyUsedCount ? ` • ${res.alreadyUsedCount} already voted` : ''}`
+        `${results.length} accreditation link(s) ready • ${sentEmails} email(s) sent${res.alreadyUsedCount ? ` • ${res.alreadyUsedCount} already voted` : ''}`
       );
       if (mode === 'selected') setSelectedIds([]);
       load();
     } catch (err: any) {
-      setError(err.data?.error || 'Could not generate voting links');
+      setError(err.data?.error || 'Could not generate accreditation links');
     } finally {
       setBusy('');
     }
@@ -434,7 +434,7 @@ export default function Voters() {
             <ArrowLeft className="h-4 w-4" /> {scoped ? 'Back to election' : 'Elections'}
           </Link>
           <h1 className="page-title mt-2">Voters &amp; Accreditation</h1>
-          <p className="page-subtitle">Bulk add voters, accredit by default, and send or resend voting links.</p>
+          <p className="page-subtitle">Bulk add voters, accredit by default, and send or resend accreditation links.</p>
         </div>
         {electionId && (
           <button
@@ -499,7 +499,7 @@ export default function Voters() {
         <div className="surface animate-fade-up border-brand-200 p-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="font-display text-sm font-bold text-ink-900">Voting links</h2>
+              <h2 className="font-display text-sm font-bold text-ink-900">Accreditation links</h2>
               <p className="mt-0.5 text-xs text-ink-500">{linkSummary}</p>
             </div>
             <button onClick={() => setLinkResults([])} className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700" aria-label="Dismiss links">
@@ -650,7 +650,7 @@ export default function Voters() {
                       onChange={(e) => setBulkSendLinks(e.target.checked)}
                       className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500/20"
                     />
-                    Email voting links now
+                    Email accreditation links now
                   </label>
                 </div>
                 <button onClick={submitBulk} disabled={busy === 'bulk' || !bulkText.trim()} className="btn-primary">
@@ -730,12 +730,12 @@ export default function Voters() {
                               <td>
                                 <div className="flex items-center justify-end gap-1">
                                   {status.link && (
-                                    <button onClick={() => copyText(status.link!, `Link copied for ${v.full_name}`)} className="rounded-lg p-2 text-ink-500 hover:bg-brand-50 hover:text-brand-600" title="Copy voting link">
+                                    <button onClick={() => copyText(status.link!, `Link copied for ${v.full_name}`)} className="rounded-lg p-2 text-ink-500 hover:bg-brand-50 hover:text-brand-600" title="Copy accreditation link">
                                       <Copy className="h-4 w-4" />
                                     </button>
                                   )}
                                   {v.credential?.status !== 'used' && (
-                                    <button onClick={() => sendSingle(v)} disabled={busy === `send-${v.id}`} className="rounded-lg p-2 text-ink-500 hover:bg-brand-50 hover:text-brand-600" title="Send or resend voting link">
+                                    <button onClick={() => sendSingle(v)} disabled={busy === `send-${v.id}`} className="rounded-lg p-2 text-ink-500 hover:bg-brand-50 hover:text-brand-600" title="Send or resend accreditation link">
                                       {busy === `send-${v.id}` ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                                     </button>
                                   )}

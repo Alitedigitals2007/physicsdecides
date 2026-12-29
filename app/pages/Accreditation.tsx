@@ -121,7 +121,7 @@ export default function Accreditation() {
               <h1 className="mt-4 font-display text-xl font-bold text-ink-900">Accreditation failed</h1>
               <p className="mt-2 text-sm leading-relaxed text-ink-500">{error}</p>
               <p className="mt-3 text-xs text-ink-400">
-                Links are single-use and expire. Ask the election team to resend a fresh voting link if needed.
+                Links are single-use and expire. Ask the election team to resend a fresh accreditation link if needed.
               </p>
               <Link to="/" className="btn-secondary mt-6">Back to home</Link>
             </div>

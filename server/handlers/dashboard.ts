@@ -11,6 +11,7 @@ import {
   auditLogs,
   electionOfficers,
   screeningOfficers,
+  encryptedBallots,
 } from '../../db/schema';
 import { eq, inArray, desc, ne } from 'drizzle-orm';
 
@@ -92,6 +93,19 @@ export default async function handler(req: Req, res: Res) {
         .orderBy(desc(auditLogs.timestamp))
         .limit(10);
 
+      // Ballot counts (votes cast) across accessible elections
+      let totalVoted = 0;
+      if (electionIds.length) {
+        const ballotRows = await db
+          .select()
+          .from(encryptedBallots)
+          .where(inArray(encryptedBallots.election_id, electionIds));
+        totalVoted = ballotRows.length;
+      }
+
+      const totalAccredited = voterRows.filter((v) => v.is_accredited).length;
+      const yetToVote = totalAccredited - totalVoted;
+
       return json(res, 200, {
         elections: {
           total: electionList.length,
@@ -103,7 +117,9 @@ export default async function handler(req: Req, res: Res) {
         },
         voters: {
           registered: voterRows.length,
-          accredited: voterRows.filter((v) => v.is_accredited).length,
+          accredited: totalAccredited,
+          voted: totalVoted,
+          yetToVote: yetToVote,
         },
         screening: { inProgress: screeningInProgress },
         officers: { count: officerCount },

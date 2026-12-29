@@ -12,6 +12,7 @@ import dashboard from './handlers/dashboard';
 import elections from './handlers/elections';
 import emailTemplates from './handlers/email-templates';
 import importHandler from './handlers/import';
+import lifecycle from './handlers/lifecycle';
 import notifications from './handlers/notifications';
 import officers from './handlers/officers';
 import positions from './handlers/positions';
@@ -44,6 +45,7 @@ const handlers: Record<string, (req: Req, res: Res) => Promise<void> | void> = {
   'elections': elections,
   'email-templates': emailTemplates,
   'import': importHandler,
+  'lifecycle': lifecycle,
   'notifications': notifications,
   'officers': officers,
   'positions': positions,

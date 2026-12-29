@@ -99,7 +99,7 @@ export default function Voters() {
   const [form, setForm] = useState<VoterForm>({ ...emptyForm });
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkText, setBulkText] = useState('');
-  const [bulkAutoAccredit, setBulkAutoAccredit] = useState(true);
+  const [bulkAutoAccredit, setBulkAutoAccredit] = useState(false);
   const [bulkSendLinks, setBulkSendLinks] = useState(false);
   const [linkResults, setLinkResults] = useState<LinkResult[]>([]);
   const [linkSummary, setLinkSummary] = useState('');
@@ -369,7 +369,7 @@ export default function Voters() {
       const payload: Record<string, any> = {
         action,
         election_id: electionId,
-        auto_accredit: true,
+        auto_accredit: false,
         send_email: true,
       };
       if (mode === 'selected') {

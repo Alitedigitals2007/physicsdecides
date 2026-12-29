@@ -153,9 +153,9 @@ export default async function handler(req: Req, res: Res) {
             reused: boolean;
           }> = [];
 
-          if (autoAccredit && sendLinks) {
+          if (sendLinks) {
             for (const voter of created) {
-              await markVoterAccredited(voter.id);
+              if (autoAccredit) await markVoterAccredited(voter.id);
               const result = await ensureAccreditationCredential(voter.id, electionId);
               if (result.link) {
                 const emailSent = await trySendAccreditationEmail(voter.email, election.name, result.link);

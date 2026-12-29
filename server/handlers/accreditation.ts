@@ -173,7 +173,7 @@ export default async function handler(req: Req, res: Res) {
               credential: result.credential,
             });
           }
-          if (body.auto_accredit !== false) await markVoterAccredited(voter.id);
+          if (body.auto_accredit === true) await markVoterAccredited(voter.id);
           const shouldSend = body.send_email !== false;
           const emailSent = shouldSend
             ? await trySendAccreditationEmail(voter.email, election.name, result.link)

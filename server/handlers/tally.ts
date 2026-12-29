@@ -11,6 +11,7 @@ import {
   candidates,
 } from '../../db/schema';
 import { decryptBallot, decryptBallotWithPrivateKey, generateElectionKeyPair } from '../../lib/ballot';
+import { getVotingWindowState } from '../../lib/election-window';
 import {
   splitSecret,
   reconstructSecret,
@@ -302,6 +303,14 @@ export default async function handler(req: Req, res: Res) {
         if (!election_id) return json(res, 400, { error: 'election_id required' });
         const [election] = await db.select().from(elections).where(eq(elections.id, election_id));
         if (!election) return json(res, 404, { error: 'Election not found' });
+        if (election.status === 'voting') {
+          const windowState = getVotingWindowState(election);
+          if (windowState === 'open' || windowState === 'upcoming') {
+            return json(res, 400, {
+              error: 'Voting is still open for this election. Close voting (manually or when the window ends) before decrypting the tally.',
+            });
+          }
+        }
         const [tally] = await db
           .select()
           .from(tallySessions)

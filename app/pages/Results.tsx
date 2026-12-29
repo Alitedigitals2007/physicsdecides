@@ -6,6 +6,8 @@ import {
   RefreshCw, Vote, Lock, Unlock, Award, AlertCircle, Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { getVotingWindowState } from '../../lib/election-window';
+import { useNow } from '../lib/useNow';
 
 interface IssuedShare {
   trustee_name: string;
@@ -36,6 +38,7 @@ export default function Results() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const now = useNow(1000);
 
   const load = useCallback(() => {
     api
@@ -165,6 +168,10 @@ export default function Results() {
   const positionName = (id?: string | null) => (id ? positions.find((p) => p.id === id)?.name ?? id : '—');
   const candidateName = (id?: string | null) => (id ? candidates.find((c) => c.id === id)?.full_name ?? id : null);
   const selectedElection = elections.find((e) => e.id === electionId);
+  const votingStillOpen =
+    !!selectedElection &&
+    (getVotingWindowState(selectedElection, now) === 'open' ||
+      getVotingWindowState(selectedElection, now) === 'upcoming');
   const thresholdMet =
     !!tallyInfo.tally?.threshold &&
     tallyInfo.trustees.filter((t) => t.has_submitted).length >= tallyInfo.tally.threshold;
@@ -237,7 +244,7 @@ export default function Results() {
                 </button>
                 <button
                   onClick={() => tally('decrypt_tally')}
-                  disabled={Boolean(busy) || (tallyInfo.tally?.threshold ? !thresholdMet : false)}
+                  disabled={Boolean(busy) || (tallyInfo.tally?.threshold ? !thresholdMet : false) || votingStillOpen}
                   className="btn-primary"
                 >
                   {busy === 'decrypt_tally' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Unlock className="h-4 w-4" />}

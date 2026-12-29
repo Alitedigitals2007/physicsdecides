@@ -405,8 +405,8 @@ export default function Vote() {
                     <Check className="h-3.5 w-3.5" />
                   </span>
                   <div>
-                    <p className="text-sm font-semibold text-ink-900">Abstain from this position</p>
-                    <p className="text-xs text-ink-500">Record a blank vote and clear any selection above.</p>
+                    <p className="text-sm font-semibold text-ink-900">Undecided (leave this position blank)</p>
+                    <p className="text-xs text-ink-500">No candidate is selected for this position.</p>
                   </div>
                 </label>
               )}

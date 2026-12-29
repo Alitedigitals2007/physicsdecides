@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { localInputToIso, formatDateRange } from '../lib/schedule';
 import {
   ArrowLeft, Plus, X, RefreshCw, ClipboardCheck, CalendarDays, ArrowRight,
-  AlertCircle, CheckCircle2, Search, ShieldCheck,
+  AlertCircle, CheckCircle2, Search, ShieldCheck, Trash2,
 } from 'lucide-react';
 
 function stateTone(state: string) {
@@ -101,6 +101,19 @@ export default function Screening() {
       setError(err.data?.error || 'Could not create screening exercise');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const removeExercise = async (exerciseId: string, title: string) => {
+    if (!window.confirm(`Delete screening exercise "${title}" and all of its applicants, criteria and results? This cannot be undone.`)) return;
+    setError('');
+    setMessage('');
+    try {
+      await api.del(`/screening?id=${exerciseId}`);
+      setMessage(`Screening exercise "${title}" deleted.`);
+      load();
+    } catch (err: any) {
+      setError(err.data?.error || 'Could not delete screening exercise');
     }
   };
 
@@ -298,16 +311,26 @@ export default function Screening() {
                   </span>
                 )}
               </div>
-              <div className="mt-5 flex items-center justify-between border-t border-ink-100 pt-4">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-ink-100 pt-4">
                 <span className="text-xs text-ink-400">
                   {isOwner ? 'Configure sheet, applicants and results' : 'Open your scoring queue'}
                 </span>
-                <Link
-                  to={`/screening/${e.id}`}
-                  className="btn-primary btn-sm"
-                >
-                  {isOwner ? 'Manage' : 'Open scoring'} <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
+                <div className="flex items-center gap-2">
+                  {isOwner && (
+                    <button
+                      onClick={() => removeExercise(e.id, e.title)}
+                      className="btn-danger btn-sm"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </button>
+                  )}
+                  <Link
+                    to={`/screening/${e.id}`}
+                    className="btn-primary btn-sm"
+                  >
+                    {isOwner ? 'Manage' : 'Open scoring'} <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
               </div>
             </div>
           ))}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { formatDateTime } from '../lib/schedule';
@@ -32,9 +32,9 @@ export default function Dashboard() {
   const [stats, setStats] = useState<any>(null);
   const [elections, setElections] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(() => {
-    setLoading(true);
+  const refresh = () => {
     api
       .get('/dashboard')
       .then((d: any) => setStats(d))
@@ -46,6 +46,14 @@ export default function Dashboard() {
         .then((d: any) => setElections(d.elections || []))
         .catch(() => {});
     }
+  };
+
+  useEffect(() => {
+    refresh();
+    intervalRef.current = setInterval(refresh, 15000);
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
   }, [user]);
 
   const isOwner = user?.role === 'platform_owner';

@@ -19,7 +19,7 @@ export default function Positions() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: '', seats: '1', description: '', allow_abstention: false });
+  const [form, setForm] = useState({ name: '', seats: '1', maxSelections: '1', description: '', allow_abstention: false });
 
   const electionId = routeElectionId || selectedElection;
 
@@ -71,7 +71,7 @@ export default function Positions() {
   }, [candidates]);
 
   const resetForm = () => {
-    setForm({ name: '', seats: '1', description: '', allow_abstention: false });
+    setForm({ name: '', seats: '1', maxSelections: '1', description: '', allow_abstention: false });
     setEditingId(null);
   };
 
@@ -80,6 +80,7 @@ export default function Positions() {
     setForm({
       name: position.name || '',
       seats: String(position.seats || 1),
+      maxSelections: String(position.max_selections ?? position.seats ?? 1),
       description: position.description || '',
       allow_abstention: Boolean(position.allow_abstention),
     });
@@ -106,7 +107,7 @@ export default function Positions() {
         election_id: electionId,
         name: form.name.trim(),
         seats: Math.max(1, Number(form.seats || 1)),
-        max_selections: Math.max(1, Number(form.seats || 1)),
+        max_selections: Math.max(1, Number(form.maxSelections || form.seats || 1)),
         description: form.description.trim() || null,
         allow_abstention: form.allow_abstention,
       };
@@ -224,6 +225,18 @@ export default function Positions() {
                 min={1}
                 className="input"
               />
+            </div>
+            <div>
+              <label className="label">Max selections per ballot</label>
+              <input
+                value={form.maxSelections}
+                onChange={(e) => setForm({ ...form, maxSelections: e.target.value })}
+                type="number"
+                min={1}
+                max={Math.max(1, Number(form.seats || 1))}
+                className="input"
+              />
+              <p className="field-hint">e.g. set 4 to let voters pick up to 4 of the candidates.</p>
             </div>
             <div>
               <label className="label">Description</label>

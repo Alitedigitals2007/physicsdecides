@@ -241,9 +241,12 @@ export default async function handler(req: Req, res: Res) {
               continue;
             }
             if (autoAccredit) await markVoterAccredited(voter.id);
-            const emailSent = shouldSend
-              ? await trySendAccreditationEmail(voter.email, election.name, result.link)
-              : false;
+            // Don't re-send the email when the voter already has a pending
+            // (reused) accreditation link — that would duplicate the invite.
+            const emailSent =
+              shouldSend && !result.reused
+                ? await trySendAccreditationEmail(voter.email, election.name, result.link)
+                : false;
             issued.push({
               voterId: voter.id,
               full_name: voter.full_name,

@@ -158,7 +158,12 @@ export default async function handler(req: Req, res: Res) {
               if (autoAccredit) await markVoterAccredited(voter.id);
               const result = await ensureAccreditationCredential(voter.id, electionId);
               if (result.link) {
-                const emailSent = await trySendAccreditationEmail(voter.email, election.name, result.link);
+                // Only email the accreditation link when it's a new credential,
+                // not when the voter already has a pending one.
+                const emailSent =
+                  result.link && !result.reused
+                    ? await trySendAccreditationEmail(voter.email, election.name, result.link)
+                    : false;
                 links.push({
                   voterId: voter.id,
                   full_name: voter.full_name,

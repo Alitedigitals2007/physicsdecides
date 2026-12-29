@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { fileToResizedDataUrl } from '../lib/image';
 import { formatDateRange, formatDateTime } from '../lib/schedule';
 import {
-  ArrowLeft, Plus, X, RefreshCw, Trash2, Pencil, Save, ClipboardCheck, Users,
+  ArrowLeft, Plus, X, RefreshCw, Trash2, Pencil, Save, ClipboardCheck, Copy, Users,
   ListChecks, UserCheck, Award, ImagePlus, AlertCircle, CheckCircle2, Send,
   Lock, Clock3, Mail, MapPin, FileText, ChevronDown,
 } from 'lucide-react';
@@ -1023,6 +1023,22 @@ export default function ScreeningDetail() {
             )}
           </div>
         </div>
+        {exercise.state === 'published' && (
+          <div className="mt-3 flex items-center gap-2">
+            <code className="min-w-0 break-all rounded-lg border border-ink-200 bg-white px-3 py-2 text-xs text-ink-700 font-mono">
+              {`${window.location.origin}/public/screening/${exercise.id}`}
+            </code>
+            <button type="button" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(`${window.location.origin}/public/screening/${exercise.id}`);
+              } catch {
+                setError('Could not copy link. Select and copy it manually.');
+              }
+            }} className="btn-secondary btn-sm shrink-0">
+              <Copy className="h-3.5 w-3.5" /> Copy public link
+            </button>
+          </div>
+        )}
       </div>
 
       {message && (

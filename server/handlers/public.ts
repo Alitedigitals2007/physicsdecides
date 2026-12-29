@@ -1,7 +1,7 @@
 import { Req, Res } from '../lib/response';
 import { db } from '../../lib/db';
 import { json, handleError } from '../lib/response';
-import { elections, positions, candidates, certifiedResults } from '../../db/schema';
+import { elections, positions, candidates, certifiedResults, screeningExercises, screeningResults, screeningApplicants } from '../../db/schema';
 import { eq, and, inArray, desc } from 'drizzle-orm';
 
 export default async function handler(req: Req, res: Res) {
@@ -10,7 +10,9 @@ export default async function handler(req: Req, res: Res) {
     const url = new URL(req.url!, `http://${req.headers.host}`);
     const electionId = url.searchParams.get('election_id');
 
-    if (!electionId) {
+    const screeningExerciseId = url.searchParams.get('screening_exercise_id');
+
+    if (!electionId && !screeningExerciseId) {
       const list = await db
         .select({
           id: elections.id,
@@ -26,6 +28,33 @@ export default async function handler(req: Req, res: Res) {
         .where(eq(elections.is_public, true))
         .orderBy(desc(elections.created_at));
       return json(res, 200, { elections: list });
+    }
+
+    if (screeningExerciseId) {
+      const [exercise] = await db
+        .select()
+        .from(screeningExercises)
+        .where(eq(screeningExercises.id, screeningExerciseId));
+      if (!exercise) return json(res, 404, { error: 'Screening exercise not found' });
+
+      const results = await db
+        .select()
+        .from(screeningResults)
+        .where(
+          and(
+            eq(screeningResults.exercise_id, screeningExerciseId),
+            eq(screeningResults.state, 'published')
+          )
+        );
+      const applicants = await db
+        .select()
+        .from(screeningApplicants)
+        .where(eq(screeningApplicants.exercise_id, screeningExerciseId));
+      return json(res, 200, { exercise, applicants, results });
+    }
+
+    if (!electionId) {
+      return json(res, 400, { error: 'election_id or screening_exercise_id required' });
     }
 
     const [election] = await db

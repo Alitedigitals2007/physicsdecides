@@ -338,10 +338,32 @@ export default function EmailTemplates() {
                       </div>
                       <iframe
                         title="Email preview"
-                        sandbox=""
-                        srcDoc={form.html_body || '<p style="font-family:sans-serif;color:#8d98ba;padding:16px;">Nothing to preview yet.</p>'}
+                        sandbox="allow-same-origin"
+                        srcDoc={`
+                          <!DOCTYPE html>
+                          <html>
+                            <head>
+                              <meta charset="utf-8" />
+                              <meta name="viewport" content="width=device-width, initial-scale=1" />
+                              <style>
+                                body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b; background: #ffffff; }
+                                h1, h2, h3, h4, h5, h6 { color: #0f172a; font-weight: 700; }
+                                p { line-height: 1.5; color: #334155; }
+                                a { color: #2563eb; text-decoration: underline; }
+                                .brand-600 { color: #2563eb; }
+                                .brand-50 { background-color: #eff6ff; }
+                                .ink-900 { color: #0f172a; }
+                                .ink-500 { color: #64748b; }
+                              </style>
+                            </head>
+                            <body>${form.html_body || '<p style="font-family:sans-serif;color:#64748b;padding:16px;">Nothing to preview yet.</p>'}</body>
+                          </html>
+                        `}
                         className="h-72 w-full bg-white"
                       />
+                      <p className="mt-2 text-[10px] text-ink-400">
+                        Tip: use inline <code className="font-mono text-[10px]">style="color:..."</code> for colors — email clients strip external CSS and Tailwind classes, so only inline styles survive delivery.
+                      </p>
                     </div>
                   ) : (
                     <textarea

@@ -106,10 +106,10 @@ export default function Reports() {
     }
   };
 
-  const downloadFile = async (format: 'csv' | 'xlsx') => {
+  const downloadFile = async (format: 'csv' | 'xlsx' | 'pdf') => {
     if (!targetId) return;
     setError('');
-    const label = format === 'csv' ? 'CSV' : 'Excel';
+    const label = format === 'csv' ? 'CSV' : format === 'xlsx' ? 'Excel' : 'PDF';
     setExporting(format);
     try {
       const res = await fetch(`/api/reports?${buildQuery(format)}`, { credentials: 'include' });
@@ -228,6 +228,15 @@ export default function Reports() {
             >
               {exporting === 'xlsx' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
               Excel
+            </button>
+            <button
+              type="button"
+              onClick={() => downloadFile('pdf')}
+              disabled={!targetId || exporting === 'pdf'}
+              className="btn-secondary"
+            >
+              {exporting === 'pdf' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+              PDF
             </button>
           </div>
           <button

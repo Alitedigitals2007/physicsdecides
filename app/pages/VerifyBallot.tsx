@@ -53,8 +53,8 @@ export default function VerifyBallot() {
     <div className="relative isolate mx-auto max-w-lg py-4 sm:py-8">
       <div className="pointer-events-none absolute -left-24 top-0 -z-10 h-64 w-64 rounded-full bg-brand-200/40 blur-3xl" />
       <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <Link to="/public" className="link inline-flex items-center gap-1.5">
-          <ArrowLeft className="h-4 w-4" /> Public elections
+        <Link to="/" className="link inline-flex items-center gap-1.5">
+          <ArrowLeft className="h-4 w-4" /> Home
         </Link>
         <h1 className="page-title text-xl sm:text-2xl">Verify Ballot Receipt</h1>
       </div>

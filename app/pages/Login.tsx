@@ -148,8 +148,8 @@ export default function Login() {
                   {mode === 'password' ? 'Use magic link instead' : 'Use password instead'}
                 </button>
               )}
-              <Link to="/public" className="link inline-flex items-center gap-1.5">
-                <Vote className="h-4 w-4" /> Public elections
+              <Link to="/" className="link inline-flex items-center gap-1.5">
+                Home
               </Link>
             </div>
 

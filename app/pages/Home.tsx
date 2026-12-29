@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import {
-  ShieldCheck, Users, BarChart3, ClipboardList, Mail, Lock, ArrowRight, Globe,
+  ShieldCheck, Users, BarChart3, ClipboardList, Mail, Lock, ArrowRight,
   Star, Sparkles, CheckCircle2, KeyRound, Timer, Image as ImageIcon,
 } from 'lucide-react';
 
@@ -78,9 +78,6 @@ export default function Home() {
                 window, and decrypt results with trustee key shares.
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <Link to="/public" className="btn bg-white px-6 py-3.5 text-base text-brand-900 shadow-xl transition hover:-translate-y-0.5 hover:bg-brand-50">
-                  <Globe className="h-5 w-5" /> View public elections
-                </Link>
                 <Link to="/login" className="btn border border-white/20 bg-white/10 px-6 py-3.5 text-base text-white backdrop-blur transition hover:-translate-y-0.5 hover:bg-white/20">
                   <Lock className="h-4 w-4" /> Sign in to manage
                   <ArrowRight className="h-4 w-4" />
@@ -201,9 +198,6 @@ export default function Home() {
               <Link to="/login" className="btn bg-white px-5 py-3 text-brand-800 hover:bg-brand-50">
                 Sign in <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link to="/public" className="btn border border-white/25 bg-white/10 px-5 py-3 text-white hover:bg-white/20">
-                Public elections
-              </Link>
             </div>
           </div>
         </div>
@@ -218,7 +212,6 @@ export default function Home() {
           <p>Physics Department Election &amp; Screening System</p>
           <div className="flex items-center gap-4">
             <Link to="/login" className="hover:text-brand-600">Sign in</Link>
-            <Link to="/public" className="hover:text-brand-600">Public elections</Link>
             <Link to="/verify" className="hover:text-brand-600">Verify a ballot</Link>
           </div>
         </div>

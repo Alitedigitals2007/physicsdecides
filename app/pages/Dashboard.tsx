@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import {
   Building2, Users, ClipboardList, ShieldAlert, FileText, ArrowRight, Plus,
   Activity, CalendarClock, CheckCircle2, Archive, Vote, ShieldCheck,
+  UserPlus, Mail,
 } from 'lucide-react';
 
 function statusTone(status: string) {
@@ -87,6 +88,8 @@ export default function Dashboard() {
     { to: '/voters', label: 'Voters', icon: Users, show: true },
     { to: '/results', label: 'Results', icon: Vote, show: true },
     { to: '/screening', label: 'Screening', icon: ClipboardList, show: isOwner },
+    { to: '/officers', label: 'Officers', icon: UserPlus, show: isOwner },
+    { to: '/email-templates', label: 'Email templates', icon: Mail, show: isOwner },
   ].filter((a) => a.show);
 
   return (

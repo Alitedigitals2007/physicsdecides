@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import {
   UserCircle, Users, Building, ClipboardList, FileText, LogOut, LayoutDashboard,
-  CheckCircle2, UserPlus, Upload, Globe, MessageSquare, Scale, BarChart3, History,
+  CheckCircle2, UserPlus, Upload, MessageSquare, Scale, BarChart3, History,
   ShieldCheck, Bell, Mail, Archive, Menu, X, ChevronDown, Vote, Home as HomeIcon,
 } from 'lucide-react';
 
@@ -24,12 +24,10 @@ const allNavItems = [
   { path: '/email-templates', label: 'Email Templates', icon: Mail, roles: ['platform_owner'] },
   { path: '/officers', label: 'Officers', icon: UserPlus, roles: ['platform_owner'] },
   { path: '/import', label: 'Bulk Import', icon: Upload, roles: ['platform_owner', 'election_officer', 'screening_officer'] },
-  { path: '/public', label: 'Public Site', icon: Globe, roles: ['platform_owner', 'election_officer', 'screening_officer', ''] },
 ];
 
 const publicLinks = [
   { path: '/', label: 'Home' },
-  { path: '/public', label: 'Public elections' },
   { path: '/verify', label: 'Verify ballot' },
 ];
 
@@ -96,7 +94,7 @@ export function Nav() {
     }`;
 
   return (
-    <nav className="nav-blur sticky top-0 z-40">
+    <nav className={`nav-blur ${mobileOpen ? 'backdrop-none' : ''} sticky top-0 z-40`}>
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between gap-3">
           <Link to={user ? '/dashboard' : '/'} className="group flex shrink-0 items-center gap-2.5">
@@ -291,7 +289,7 @@ export function Nav() {
                         }`
                       }
                     >
-                      {item.path === '/' ? <HomeIcon className="h-[18px] w-[18px]" /> : item.path === '/verify' ? <Vote className="h-[18px] w-[18px]" /> : <Globe className="h-[18px] w-[18px]" />}
+                      {item.path === '/' ? <HomeIcon className="h-[18px] w-[18px]" /> : <Vote className="h-[18px] w-[18px]" />}
                       {item.label}
                     </NavLink>
                   ))}

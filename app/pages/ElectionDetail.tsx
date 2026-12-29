@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import {
   Users, ClipboardList, ArrowLeft, ShieldCheck, CheckCircle2, Circle, Clock3,
-  Image as ImageIcon, UserCheck, Settings2, ExternalLink, Timer, CalendarClock, Save,
+  Image as ImageIcon, UserCheck, Settings2, ExternalLink, Timer, CalendarClock, Save, Trash2, Copy, Check,
 } from 'lucide-react';
 import { describeElectionTimer, toDateTimeLocalValue, localInputToIso, formatDateRange } from '../lib/schedule';
 import { useNow } from '../lib/useNow';
@@ -26,6 +26,7 @@ const STATUS_STYLES: Record<string, string> = {
 
 export default function ElectionDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [election, setElection] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('draft');
@@ -36,6 +37,7 @@ export default function ElectionDetail() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [copied, setCopied] = useState(false);
   const now = useNow(1000);
 
   const load = useCallback(() => {
@@ -93,6 +95,30 @@ export default function ElectionDetail() {
       setError(err.data?.error || 'Could not update election');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const deleteElection = async () => {
+    if (!id) return;
+    if (!window.confirm(`Delete this election and all of its positions, candidates, voters and results? This cannot be undone.`)) return;
+    try {
+      await api.del(`/elections?id=${id}`);
+      setMessage('Election deleted.');
+      navigate('/elections');
+    } catch (err: any) {
+      setError(err.data?.error || 'Could not delete election');
+    }
+  };
+
+  const copyPublicLink = async () => {
+    const url = election.is_public ? `${window.location.origin}/public/${election.id}` : '';
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setError('Could not copy link. Select and copy it manually.');
     }
   };
 
@@ -173,6 +199,12 @@ export default function ElectionDetail() {
           <Link to={`/elections/${id}/voters`} className="btn-primary btn-sm">
             <UserCheck className="h-3.5 w-3.5" /> Voters
           </Link>
+          <button
+            onClick={deleteElection}
+            className="btn-danger btn-sm"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Delete election
+          </button>
         </div>
       </div>
 
@@ -330,9 +362,18 @@ export default function ElectionDetail() {
               <dt className="text-ink-500">Public page</dt>
               <dd>
                 {election.is_public ? (
-                  <Link to={`/public/${election.id}`} className="link inline-flex items-center gap-1">
-                    View page <ExternalLink className="h-3.5 w-3.5" />
-                  </Link>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <code className="min-w-0 break-all rounded-lg border border-ink-200 bg-white px-3 py-2 text-xs text-ink-700 font-mono">
+                        {`${window.location.origin}/public/${election.id}`}
+                      </code>
+                      <button type="button" onClick={copyPublicLink} className="btn-secondary btn-sm shrink-0">
+                        {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                        {copied ? 'Copied' : 'Copy link'}
+                      </button>
+                    </div>
+                    <p className="field-hint">Share this standalone link; the public page is not listed in the app navigation.</p>
+                  </div>
                 ) : (
                   <span className="text-ink-400">Not published</span>
                 )}

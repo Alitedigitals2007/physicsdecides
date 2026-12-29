@@ -2,7 +2,7 @@ import { Req, Res } from '../lib/response';
 import { db } from '../../lib/db';
 import { withAuth } from '../lib/auth';
 import { json, handleError } from '../lib/response';
-import { sendCsv, sendXlsx } from '../lib/csv';
+import { sendCsv, sendXlsx, sendPdf } from '../lib/csv';
 import {
   elections,
   positions,
@@ -667,6 +667,15 @@ export default async function handler(req: Req, res: Res) {
           table.columns,
           table.rows,
           type.replace(/_/g, ' ').slice(0, 31)
+        );
+      }
+      if (format === 'pdf') {
+        return sendPdf(
+          res,
+          `${type}-${targetId}.pdf`,
+          table.columns,
+          table.rows,
+          table.title || `${type.replace(/_/g, ' ')} Report`
         );
       }
 

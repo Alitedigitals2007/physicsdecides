@@ -86,7 +86,7 @@ export default function Accreditation() {
               <p className="mt-2 text-sm text-ink-500">
                 No accreditation token was provided. Open the link from your voting invitation email, or ask the election team to resend it.
               </p>
-              <Link to="/public" className="btn-secondary mt-6">Public elections</Link>
+              <Link to="/" className="btn-secondary mt-6">Back to home</Link>
             </div>
           ) : anon ? (
             <div className="text-center">
@@ -123,7 +123,7 @@ export default function Accreditation() {
               <p className="mt-3 text-xs text-ink-400">
                 Links are single-use and expire. Ask the election team to resend a fresh voting link if needed.
               </p>
-              <Link to="/public" className="btn-secondary mt-6">Public elections</Link>
+              <Link to="/" className="btn-secondary mt-6">Back to home</Link>
             </div>
           ) : verified && credential ? (
             <div>

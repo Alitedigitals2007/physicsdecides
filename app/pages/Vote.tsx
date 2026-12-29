@@ -190,7 +190,7 @@ export default function Vote() {
               <ShieldCheck className="h-4 w-4" /> Verify receipt
             </Link>
           )}
-          <Link to="/public" className="btn-secondary">Public elections</Link>
+          <Link to="/" className="btn-secondary">Home</Link>
         </div>
       </div>
     );
@@ -205,7 +205,7 @@ export default function Vote() {
           </span>
           <h1 className="mt-4 font-display text-xl font-bold text-ink-900">Ballot unavailable</h1>
           <p className="mt-2 text-sm leading-relaxed text-ink-500">{error || 'Invalid ballot link'}</p>
-          <Link to="/public" className="btn-secondary mt-6">Public elections</Link>
+          <Link to="/" className="btn-secondary mt-6">Back to home</Link>
         </div>
       </div>
     );

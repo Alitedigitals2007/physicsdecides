@@ -116,12 +116,34 @@ export default function PublicElection() {
 
       {positions.length ? (
         positions.map((p: any, index: number) => {
-          const pCandidates = candidates.filter((c: any) => c.position_id === p.id);
           const pResults = results
             .filter((r: any) => r.position_id === p.id)
             .slice()
-            .sort((a: any, b: any) => Number(b.total_votes || 0) - Number(a.total_votes || 0));
-          const topResultId = pResults[0]?.candidate_id;
+            .sort((a: any, b: any) => {
+              const voteDiff = Number(b.total_votes || 0) - Number(a.total_votes || 0);
+              if (voteDiff !== 0) return voteDiff;
+              return Number(b.percentage || 0) - Number(a.percentage || 0);
+            });
+          const votesByCandidate = new Map<string, number>(
+            pResults.map((r: any): [string, number] => [
+              String(r.candidate_id),
+              Number(r.total_votes || 0),
+            ])
+          );
+          const pCandidates = candidates
+            .filter((c: any) => c.position_id === p.id)
+            .slice()
+            .sort((a: any, b: any) => {
+              const voteDiff =
+                (votesByCandidate.get(String(b.id)) ?? 0) -
+                (votesByCandidate.get(String(a.id)) ?? 0);
+              if (voteDiff !== 0) return voteDiff;
+              return Number(a.display_order ?? 0) - Number(b.display_order ?? 0);
+            });
+          const topResultId =
+            pResults.length > 0 && Number(pResults[0]?.total_votes || 0) > 0
+              ? pResults[0]?.candidate_id
+              : null;
           return (
             <section key={p.id} className="surface animate-fade-up overflow-hidden" style={{ animationDelay: `${index * 50}ms` }}>
               <div className="border-b border-ink-100 bg-ink-50/60 px-5 py-4 sm:px-6">
@@ -139,26 +161,45 @@ export default function PublicElection() {
               <div className="p-4 sm:p-6">
                 {pCandidates.length ? (
                   <div className="grid gap-3 sm:grid-cols-2">
-                    {pCandidates.map((c: any) => (
-                      <div key={c.id} className="rounded-2xl border border-ink-100 bg-white p-4">
+                    {pCandidates.map((c: any) => {
+                      const isWinner = c.id === topResultId;
+                      return (
+                      <div
+                        key={c.id}
+                        className={`rounded-2xl border p-4 ${
+                          isWinner
+                            ? 'border-amber-300 bg-gradient-to-br from-amber-50/80 via-white to-white ring-1 ring-amber-200/70'
+                            : 'border-ink-100 bg-white'
+                        }`}
+                      >
                         <div className="flex items-start gap-3">
                           {c.photo_url ? (
                             <img
                               src={c.photo_url}
                               alt={c.full_name}
-                              className="h-16 w-16 shrink-0 rounded-2xl object-cover ring-1 ring-ink-200"
+                              className={`h-16 w-16 shrink-0 rounded-2xl object-cover ring-2 ${
+                                isWinner ? 'ring-amber-300' : 'ring-ink-200'
+                              }`}
                             />
                           ) : (
-                            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-brand-50 font-display text-lg font-bold text-brand-700">
+                            <span
+                              className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl font-display text-lg font-bold ${
+                                isWinner
+                                  ? 'bg-amber-100 text-amber-800 ring-2 ring-amber-200'
+                                  : 'bg-brand-50 text-brand-700'
+                              }`}
+                            >
                               {initials(c.full_name)}
                             </span>
                           )}
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="font-semibold text-ink-900">{c.full_name}</p>
-                              {pResults.length > 0 && c.id === topResultId && Number(pResults[0]?.total_votes || 0) > 0 && (
-                                <span className="badge-success"><Award className="h-3 w-3" /> Leading</span>
+                              {isWinner && (
+                                <span className="order-first inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-950 shadow-sm">
+                                  <Award className="h-3 w-3" /> Winner
+                                </span>
                               )}
+                              <p className="font-semibold text-ink-900">{c.full_name}</p>
                             </div>
                             {c.biography && (
                               <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-ink-600">{c.biography}</p>
@@ -177,7 +218,8 @@ export default function PublicElection() {
                           </details>
                         )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="rounded-xl border border-dashed border-ink-200 p-6 text-center text-sm text-ink-500">

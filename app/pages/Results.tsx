@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import {
@@ -8,6 +8,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { getVotingWindowState } from '../../lib/election-window';
 import { useNow } from '../lib/useNow';
+import ElectionResults from '../components/ElectionResults';
 
 interface IssuedShare {
   trustee_name: string;
@@ -38,6 +39,7 @@ export default function Results() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const resultsRef = useRef<HTMLDivElement | null>(null);
   const now = useNow(1000);
 
   const load = useCallback(() => {
@@ -130,6 +132,11 @@ export default function Results() {
       }
       load();
       loadTally();
+      if (action === 'decrypt_tally') {
+        window.setTimeout(() => {
+          resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 500);
+      }
     } catch (err: any) {
       setError(err.data?.error || 'Tally action failed');
     } finally {
@@ -164,9 +171,6 @@ export default function Results() {
     }
   };
 
-  const electionName = (id: string) => elections.find((e) => e.id === id)?.name ?? id;
-  const positionName = (id?: string | null) => (id ? positions.find((p) => p.id === id)?.name ?? id : '—');
-  const candidateName = (id?: string | null) => (id ? candidates.find((c) => c.id === id)?.full_name ?? id : null);
   const selectedElection = elections.find((e) => e.id === electionId);
   const votingStillOpen =
     !!selectedElection &&
@@ -175,6 +179,32 @@ export default function Results() {
   const thresholdMet =
     !!tallyInfo.tally?.threshold &&
     tallyInfo.trustees.filter((t) => t.has_submitted).length >= tallyInfo.tally.threshold;
+
+  const resultGroups = useMemo(() => {
+    const byElection = new Map<string, any[]>();
+    for (const row of results) {
+      const key = row.election_id || 'unknown';
+      const list = byElection.get(key) || [];
+      list.push(row);
+      byElection.set(key, list);
+    }
+    return Array.from(byElection.entries())
+      .map(([id, rows]) => ({
+        election:
+          elections.find((election) => election.id === id) || {
+            id,
+            name: 'Unknown election',
+          },
+        rows,
+      }))
+      .sort((a, b) => {
+        if (electionId) {
+          if (a.election.id === electionId && b.election.id !== electionId) return -1;
+          if (b.election.id === electionId && a.election.id !== electionId) return 1;
+        }
+        return String(a.election.name || '').localeCompare(String(b.election.name || ''));
+      });
+  }, [results, elections, electionId]);
 
   return (
     <div className="space-y-6">
@@ -415,80 +445,37 @@ export default function Results() {
         </div>
       )}
 
-      <div className="surface animate-fade-up overflow-hidden">
-        <div className="flex items-center justify-between border-b border-ink-100 px-5 py-4 sm:px-6">
+      <div ref={resultsRef} className="scroll-mt-24 surface animate-fade-up overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 px-5 py-4 sm:px-6">
           <div>
-            <h2 className="font-display text-base font-bold text-ink-900">Certified results</h2>
-            <p className="mt-0.5 text-xs text-ink-500">Published tallies across elections.</p>
+            <h2 className="font-display text-base font-bold text-ink-900">Election results</h2>
+            <p className="mt-0.5 text-xs text-ink-500">
+              Preliminary tallies appear right after decryption and become final once certified.
+            </p>
           </div>
-          <span className="badge-neutral">{results.length}</span>
+          <span className="badge-neutral">{resultGroups.length} election{resultGroups.length === 1 ? '' : 's'}</span>
         </div>
 
         {loading ? (
           <div className="p-5 sm:p-6">
             <div className="h-36 animate-pulse rounded-xl bg-ink-100/60" />
           </div>
-        ) : results.length ? (
-          <>
-            <div className="hidden p-5 sm:p-6 md:block">
-              <div className="table-shell">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Election</th>
-                      <th>Position</th>
-                      <th>Candidate</th>
-                      <th>Total votes</th>
-                      <th>%</th>
-                      <th>State</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {results.map((r) => (
-                      <tr key={r.id}>
-                        <td className="font-semibold text-ink-900">{electionName(r.election_id)}</td>
-                        <td>{positionName(r.position_id)}</td>
-                        <td>{candidateName(r.candidate_id) ?? '—'}</td>
-                        <td>{r.total_votes}</td>
-                        <td>{r.percentage}%</td>
-                        <td><span className="badge-info capitalize">{r.state}</span></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <div className="space-y-3 p-4 md:hidden">
-              {results.map((r) => (
-                <div key={r.id} className="mobile-card">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-ink-900">{electionName(r.election_id)}</p>
-                      <p className="mt-0.5 text-xs text-ink-500">{positionName(r.position_id)}</p>
-                      {candidateName(r.candidate_id) && (
-                        <p className="mt-1 text-sm font-medium text-ink-800">{candidateName(r.candidate_id)}</p>
-                      )}
-                    </div>
-                    <span className="badge-info shrink-0 capitalize">{r.state}</span>
-                  </div>
-                  <div className="mt-3 flex items-center gap-4 border-t border-ink-100 pt-3 text-sm">
-                    <div>
-                      <p className="text-[11px] font-medium text-ink-400">Votes</p>
-                      <p className="font-semibold text-ink-900">{r.total_votes}</p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] font-medium text-ink-400">Share</p>
-                      <p className="font-semibold text-ink-900">{r.percentage}%</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </>
+        ) : resultGroups.length ? (
+          <div className="space-y-6 bg-ink-50/50 p-4 sm:p-6">
+            {resultGroups.map(({ election, rows }) => (
+              <ElectionResults
+                key={election.id}
+                election={election}
+                positions={positions}
+                candidates={candidates}
+                results={rows}
+              />
+            ))}
+          </div>
         ) : (
           <div className="p-10 text-center">
             <Award className="mx-auto h-8 w-8 text-ink-300" />
-            <p className="mt-2 text-sm text-ink-500">No certified results yet.</p>
+            <p className="mt-2 text-sm text-ink-500">No results yet. Decrypt a tally to see results here.</p>
           </div>
         )}
       </div>

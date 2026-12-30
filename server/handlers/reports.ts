@@ -32,10 +32,17 @@ interface ReportColumn {
   label: string;
 }
 
+interface ReportMetric {
+  label: string;
+  value: unknown;
+}
+
 interface ReportTable {
   title: string;
   columns: ReportColumn[];
   rows: Record<string, unknown>[];
+  summary?: ReportMetric[];
+  undecidedByPosition?: Record<string, number>;
 }
 
 const ELECTION_REPORTS = [
@@ -231,23 +238,80 @@ async function buildElectionReport(
     }
 
     case 'results': {
-      const resultList = await db
-        .select()
-        .from(certifiedResults)
-        .where(eq(certifiedResults.election_id, electionId));
-      const positionOrder = new Map(positionList.map((p) => [p.id, p.display_order ?? 0]));
-      const sortedResults = [...resultList].sort((a, b) => {
-        const pa = a.position_id ? positionOrder.get(a.position_id) ?? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER;
-        const pb = b.position_id ? positionOrder.get(b.position_id) ?? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER;
-        if (pa !== pb) return pa - pb;
-        const voteDiff = Number(b.total_votes || 0) - Number(a.total_votes || 0);
-        if (voteDiff !== 0) return voteDiff;
-        const pctDiff = Number(b.percentage || 0) - Number(a.percentage || 0);
-        if (pctDiff !== 0) return pctDiff;
-        const aName = a.candidate_id ? candidateName.get(a.candidate_id) ?? '' : '';
-        const bName = b.candidate_id ? candidateName.get(b.candidate_id) ?? '' : '';
-        return aName.localeCompare(bName);
-      });
+      const [resultList, ballotList] = await Promise.all([
+        db.select().from(certifiedResults).where(eq(certifiedResults.election_id, electionId)),
+        db
+          .select({ id: encryptedBallots.id })
+          .from(encryptedBallots)
+          .where(eq(encryptedBallots.election_id, electionId)),
+      ]);
+      const sortedPositions = [...positionList].sort(
+        (a, b) => Number(a.display_order ?? 0) - Number(b.display_order ?? 0)
+      );
+      const positionOrder = new Map(sortedPositions.map((p, index) => [p.id, index]));
+      const resultPositionIds = Array.from(new Set(resultList.map((r) => r.position_id ?? '')));
+      const orderedPositionIds = [
+        ...sortedPositions.map((p) => p.id),
+        ...resultPositionIds.filter((positionId) => !positionOrder.has(positionId)),
+      ];
+
+      const candidateResults = resultList.filter((r) => Boolean(r.candidate_id));
+      const undecidedByPosition: Record<string, number> = {};
+      const orderedRows: Record<string, unknown>[] = [];
+
+      for (const positionId of orderedPositionIds) {
+        const positionLabel = positionId ? positionName.get(positionId) ?? '' : '';
+        const candidateRows = candidateResults
+          .filter((r) => (r.position_id ?? '') === positionId)
+          .sort((a, b) => {
+            const voteDiff = Number(b.total_votes || 0) - Number(a.total_votes || 0);
+            if (voteDiff !== 0) return voteDiff;
+            const pctDiff = Number(b.percentage || 0) - Number(a.percentage || 0);
+            if (pctDiff !== 0) return pctDiff;
+            const aName = candidateName.get(a.candidate_id ?? '') ?? '';
+            const bName = candidateName.get(b.candidate_id ?? '') ?? '';
+            return aName.localeCompare(bName);
+          });
+
+        for (const r of candidateRows) {
+          orderedRows.push({
+            position: positionLabel,
+            candidate: candidateName.get(r.candidate_id ?? '') ?? '',
+            total_votes: r.total_votes,
+            percentage: r.percentage,
+            state: r.state,
+            certified_at: r.certified_at,
+            published_at: r.published_at,
+          });
+        }
+
+        const undecidedRow = resultList.find(
+          (r) => (r.position_id ?? '') === positionId && !r.candidate_id
+        );
+        if (undecidedRow) {
+          const undecidedVotes = Number(undecidedRow.total_votes || 0);
+          if (positionLabel) undecidedByPosition[positionLabel] = undecidedVotes;
+          orderedRows.push({
+            position: positionLabel,
+            candidate: 'Undecided',
+            total_votes: undecidedRow.total_votes,
+            percentage: undecidedRow.percentage,
+            state: undecidedRow.state,
+            certified_at: undecidedRow.certified_at,
+            published_at: undecidedRow.published_at,
+            is_undecided: true,
+          });
+        } else if (positionLabel) {
+          undecidedByPosition[positionLabel] = 0;
+        }
+      }
+
+      const registeredVoters = voterList.length;
+      const accreditedVoters = voterList.filter((v) => v.is_accredited).length;
+      const votesCast = ballotList.length;
+      const turnoutPct = (num: number, den: number) =>
+        den > 0 ? ((num / den) * 100).toFixed(2) : '0.00';
+
       return {
         title: `Results Report — ${election.name}`,
         columns: [
@@ -259,15 +323,24 @@ async function buildElectionReport(
           { key: 'certified_at', label: 'Certified At' },
           { key: 'published_at', label: 'Published At' },
         ],
-        rows: sortedResults.map((r) => ({
-          position: r.position_id ? positionName.get(r.position_id) ?? '' : '',
-          candidate: r.candidate_id ? candidateName.get(r.candidate_id) ?? '' : '',
-          total_votes: r.total_votes,
-          percentage: r.percentage,
-          state: r.state,
-          certified_at: r.certified_at,
-          published_at: r.published_at,
-        })),
+        rows: orderedRows,
+        summary: [
+          { label: 'Registered voters', value: registeredVoters },
+          { label: 'Accredited voters', value: accreditedVoters },
+          { label: 'Votes cast', value: votesCast },
+          {
+            label: 'Turnout (accredited)',
+            value: `${turnoutPct(votesCast, accreditedVoters)}%`,
+          },
+          {
+            label: 'Turnout (registered)',
+            value: `${turnoutPct(votesCast, registeredVoters)}%`,
+          },
+          { label: 'Positions', value: sortedPositions.length },
+          { label: 'Candidates', value: candidateList.length },
+          { label: 'Status', value: election.status },
+        ],
+        undecidedByPosition,
       };
     }
 
@@ -694,7 +767,11 @@ export default async function handler(req: Req, res: Res) {
           `${type}-${targetId}.pdf`,
           table.columns,
           table.rows,
-          table.title || `${type.replace(/_/g, ' ')} Report`
+          table.title || `${type.replace(/_/g, ' ')} Report`,
+          {
+            summary: table.summary,
+            undecidedByPosition: table.undecidedByPosition,
+          }
         );
       }
 

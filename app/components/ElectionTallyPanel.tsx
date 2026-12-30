@@ -19,6 +19,8 @@ interface ElectionTallyPanelProps {
   candidates: any[];
   isOwner: boolean;
   now: Date;
+  registeredVoters?: number;
+  accreditedVoters?: number;
   onElectionChange?: () => void;
 }
 
@@ -28,6 +30,8 @@ export default function ElectionTallyPanel({
   candidates,
   isOwner,
   now,
+  registeredVoters,
+  accreditedVoters,
   onElectionChange,
 }: ElectionTallyPanelProps) {
   const electionId = String(election?.id || '');
@@ -283,14 +287,22 @@ export default function ElectionTallyPanel({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 rounded-2xl border border-ink-100 bg-ink-50/60 p-4 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 rounded-2xl border border-ink-100 bg-ink-50/60 p-4 sm:grid-cols-3 lg:grid-cols-6">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Registered voters</p>
+              <p className="mt-1 text-sm font-semibold text-ink-900">{registeredVoters ?? '—'}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Accredited voters</p>
+              <p className="mt-1 text-sm font-semibold text-emerald-700">{accreditedVoters ?? '—'}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Votes cast</p>
+              <p className="mt-1 text-sm font-semibold text-ink-900">{tallyInfo.ballotCount}</p>
+            </div>
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Session</p>
               <p className="mt-1 text-sm font-semibold capitalize text-ink-900">{tallyInfo.tally?.status ?? 'none'}</p>
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Ballots cast</p>
-              <p className="mt-1 text-sm font-semibold text-ink-900">{tallyInfo.ballotCount}</p>
             </div>
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Threshold</p>
@@ -474,6 +486,11 @@ export default function ElectionTallyPanel({
               positions={positions}
               candidates={candidates}
               results={results}
+              stats={{
+                registeredVoters,
+                accreditedVoters,
+                ballotsCast: tallyInfo.ballotCount,
+              }}
             />
           </div>
         ) : (

@@ -322,6 +322,38 @@ export default function ElectionReportsPanel({ election, now }: ElectionReportsP
             <span className="badge-info self-start sm:self-auto">Election</span>
           </div>
 
+          {Array.isArray(report.summary) && report.summary.length > 0 && (
+            <div className="grid grid-cols-2 gap-3 border-b border-ink-100 bg-ink-50/50 p-4 sm:grid-cols-4 sm:p-5">
+              {report.summary.map((metric: any) => (
+                <div key={metric.label} className="rounded-xl border border-ink-100 bg-white px-3 py-2.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+                    {metric.label}
+                  </p>
+                  <p className="mt-0.5 font-display text-lg font-bold text-ink-900">
+                    {displayValue(metric.value)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {report.undecidedByPosition &&
+            Object.keys(report.undecidedByPosition).length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 border-b border-ink-100 px-5 py-3 sm:px-6">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+                  Undecided votes by position:
+                </span>
+                {Object.entries(report.undecidedByPosition).map(([position, count]) => (
+                  <span
+                    key={position}
+                    className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200"
+                  >
+                    {position}: {String(count)}
+                  </span>
+                ))}
+              </div>
+            )}
+
           {(report.columns || []).length === 0 || (report.rows || []).length === 0 ? (
             <div className="p-10 text-center">
               <FileText className="mx-auto h-8 w-8 text-ink-300" />
@@ -340,7 +372,7 @@ export default function ElectionReportsPanel({ election, now }: ElectionReportsP
                   </thead>
                   <tbody>
                     {(report.rows || []).map((row: any, idx: number) => (
-                      <tr key={idx}>
+                      <tr key={idx} className={row.is_undecided ? 'bg-amber-50/60' : undefined}>
                         {(report.columns || []).map((col: any) => (
                           <td key={col.key} className="whitespace-nowrap">
                             {displayValue(row[col.key])}

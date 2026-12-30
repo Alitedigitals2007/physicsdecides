@@ -124,8 +124,12 @@ export default function PublicElection() {
               if (voteDiff !== 0) return voteDiff;
               return Number(b.percentage || 0) - Number(a.percentage || 0);
             });
+          const candidateResults = pResults.filter((r: any) => Boolean(r.candidate_id));
+          const undecidedVotes = pResults
+            .filter((r: any) => !r.candidate_id)
+            .reduce((sum: number, r: any) => sum + Number(r.total_votes || 0), 0);
           const votesByCandidate = new Map<string, number>(
-            pResults.map((r: any): [string, number] => [
+            candidateResults.map((r: any): [string, number] => [
               String(r.candidate_id),
               Number(r.total_votes || 0),
             ])
@@ -141,8 +145,8 @@ export default function PublicElection() {
               return Number(a.display_order ?? 0) - Number(b.display_order ?? 0);
             });
           const topResultId =
-            pResults.length > 0 && Number(pResults[0]?.total_votes || 0) > 0
-              ? pResults[0]?.candidate_id
+            candidateResults.length > 0 && Number(candidateResults[0]?.total_votes || 0) > 0
+              ? candidateResults[0]?.candidate_id
               : null;
           return (
             <section key={p.id} className="surface animate-fade-up overflow-hidden" style={{ animationDelay: `${index * 50}ms` }}>
@@ -152,9 +156,16 @@ export default function PublicElection() {
                     <h2 className="font-display text-lg font-bold text-ink-900">{p.name}</h2>
                     {p.description && <p className="mt-1 text-sm text-ink-500">{p.description}</p>}
                   </div>
-                  <span className="badge-neutral inline-flex items-center gap-1.5">
-                    <Users className="h-3.5 w-3.5" /> {pCandidates.length} candidate{pCandidates.length === 1 ? '' : 's'}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {pResults.length > 0 && (
+                      <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
+                        Undecided: {undecidedVotes}
+                      </span>
+                    )}
+                    <span className="badge-neutral inline-flex items-center gap-1.5">
+                      <Users className="h-3.5 w-3.5" /> {pCandidates.length} candidate{pCandidates.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -234,7 +245,7 @@ export default function PublicElection() {
                       <h3 className="font-display text-sm font-bold text-ink-900">Published results</h3>
                     </div>
                     <div className="mt-3 space-y-3">
-                      {pResults.map((r: any) => {
+                      {candidateResults.map((r: any) => {
                         const c = candidates.find((x: any) => x.id === r.candidate_id);
                         const pct = Math.max(0, Math.min(100, Number(r.percentage) || 0));
                         return (
@@ -254,6 +265,14 @@ export default function PublicElection() {
                           </div>
                         );
                       })}
+                      {pResults.some((r: any) => !r.candidate_id) && (
+                        <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-100 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
+                          <span className="font-semibold">Undecided</span>
+                          <span className="font-semibold">
+                            {undecidedVotes} vote{undecidedVotes === 1 ? '' : 's'}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

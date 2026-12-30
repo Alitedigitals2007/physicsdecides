@@ -320,6 +320,8 @@ export default function ElectionDetail() {
           candidates={candidates}
           isOwner={isOwner}
           now={now}
+          registeredVoters={counts.voters}
+          accreditedVoters={counts.accredited}
           onElectionChange={load}
         />
       </div>

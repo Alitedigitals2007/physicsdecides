@@ -1,4 +1,4 @@
-import { Award, BarChart3, Users } from 'lucide-react';
+import { Award, BarChart3, PieChart, UserCheck, Users, Vote } from 'lucide-react';
 
 export interface ResultRow {
   id?: string;
@@ -8,6 +8,12 @@ export interface ResultRow {
   total_votes: number;
   percentage: string | number;
   state?: string;
+}
+
+export interface ResultStats {
+  registeredVoters?: number;
+  accreditedVoters?: number;
+  ballotsCast?: number;
 }
 
 interface ElectionResultsProps {
@@ -21,6 +27,7 @@ interface ElectionResultsProps {
   positions: any[];
   candidates: any[];
   results: ResultRow[];
+  stats?: ResultStats;
 }
 
 function initials(name: string) {
@@ -68,8 +75,15 @@ export default function ElectionResults({
   positions,
   candidates,
   results,
+  stats,
 }: ElectionResultsProps) {
   const state = resultState(results);
+  const turnout =
+    stats?.ballotsCast !== undefined &&
+    stats?.accreditedVoters !== undefined &&
+    Number(stats.accreditedVoters) > 0
+      ? `${((Number(stats.ballotsCast) / Number(stats.accreditedVoters)) * 100).toFixed(2)}%`
+      : '—';
   const electionPositions = positions
     .filter((position) => position.election_id === election.id)
     .slice()
@@ -134,9 +148,42 @@ export default function ElectionResults({
         </div>
       </div>
 
+      {stats && (
+        <div className="grid grid-cols-2 gap-3 border-b border-ink-100 bg-gradient-to-r from-brand-50/70 via-white to-emerald-50/50 p-4 sm:grid-cols-4 sm:p-5">
+          <ResultStat
+            icon={Users}
+            label="Registered voters"
+            value={stats.registeredVoters === undefined ? '—' : Number(stats.registeredVoters).toLocaleString()}
+          />
+          <ResultStat
+            icon={UserCheck}
+            label="Accredited voters"
+            value={stats.accreditedVoters === undefined ? '—' : Number(stats.accreditedVoters).toLocaleString()}
+            tone="emerald"
+          />
+          <ResultStat
+            icon={Vote}
+            label="Votes cast"
+            value={stats.ballotsCast === undefined ? '—' : Number(stats.ballotsCast).toLocaleString()}
+            tone="brand"
+          />
+          <ResultStat
+            icon={PieChart}
+            label="Turnout (accredited)"
+            value={turnout}
+            tone="amber"
+          />
+        </div>
+      )}
+
       <div className="space-y-5 p-4 sm:p-6">
         {orderedPositions.map((position) => {
-          const positionRows = (rowsByPosition.get(position.id) || [])
+          const allPositionRows = rowsByPosition.get(position.id) || [];
+          const undecidedVotes = allPositionRows
+            .filter((row) => !row.candidate_id)
+            .reduce((sum, row) => sum + Number(row.total_votes || 0), 0);
+          const positionRows = allPositionRows
+            .filter((row) => Boolean(row.candidate_id))
             .slice()
             .sort((a, b) => {
               const voteDiff = Number(b.total_votes || 0) - Number(a.total_votes || 0);
@@ -172,6 +219,9 @@ export default function ElectionResults({
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
+                    Undecided: {undecidedVotes}
+                  </span>
                   <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-ink-600 ring-1 ring-inset ring-ink-200">
                     <Users className="h-3 w-3" /> {candidateCount} candidate{candidateCount === 1 ? '' : 's'}
                   </span>
@@ -265,7 +315,7 @@ export default function ElectionResults({
                 </div>
               ) : (
                 <p className="mt-4 rounded-xl border border-dashed border-ink-200 bg-white/70 p-5 text-center text-sm text-ink-500">
-                  No results recorded for this position yet.
+                  No candidate votes recorded for this position yet.
                 </p>
               )}
             </div>
@@ -273,5 +323,37 @@ export default function ElectionResults({
         })}
       </div>
     </section>
+  );
+}
+
+function ResultStat({
+  icon: Icon,
+  label,
+  value,
+  tone = 'ink',
+}: {
+  icon: typeof Users;
+  label: string;
+  value: string;
+  tone?: 'ink' | 'emerald' | 'brand' | 'amber';
+}) {
+  const tones: Record<string, string> = {
+    ink: 'bg-white text-ink-600 ring-ink-200',
+    emerald: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+    brand: 'bg-brand-50 text-brand-700 ring-brand-200',
+    amber: 'bg-amber-50 text-amber-800 ring-amber-200',
+  };
+  return (
+    <div className="rounded-2xl border border-ink-100 bg-white/90 p-3.5 shadow-sm">
+      <div className="flex items-center gap-2">
+        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ${tones[tone]}`}>
+          <Icon className="h-4 w-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-ink-400">{label}</p>
+          <p className="font-display text-xl font-bold leading-tight text-ink-900">{value}</p>
+        </div>
+      </div>
+    </div>
   );
 }

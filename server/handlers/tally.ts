@@ -9,6 +9,7 @@ import {
   trusteeRecords,
   certifiedResults,
   candidates,
+  positions,
 } from '../../db/schema';
 import { decryptBallot, decryptBallotWithPrivateKey, generateElectionKeyPair } from '../../lib/ballot';
 import { isElectionOver } from '../../lib/election-window';
@@ -368,6 +369,20 @@ export default async function handler(req: Req, res: Res) {
           }
         }
 
+        const [electionCandidates, electionPositions] = await Promise.all([
+          db.select().from(candidates).where(eq(candidates.election_id, election_id)),
+          db.select().from(positions).where(eq(positions.election_id, election_id)),
+        ]);
+        const candidateIdsByPosition = new Map<string, Set<string>>();
+        for (const candidate of electionCandidates) {
+          if (!candidate.position_id) continue;
+          const set = candidateIdsByPosition.get(candidate.position_id) ?? new Set<string>();
+          set.add(candidate.id);
+          candidateIdsByPosition.set(candidate.position_id, set);
+        }
+        const undecidedCounts = new Map<string, number>(
+          electionPositions.map((position) => [position.id, 0])
+        );
         const totals = new Map<string, number>();
         let failedDecryptions = 0;
         for (const ballot of ballotList) {
@@ -401,11 +416,20 @@ export default async function handler(req: Req, res: Res) {
                 auth_tag: ballot.auth_tag,
               }) as typeof payload;
             }
+            const votedPositions = new Set<string>();
             for (const sel of payload.selections ?? []) {
               if (sel.abstain) continue;
-              for (const cid of sel.candidate_ids ?? []) {
+              const validIds = candidateIdsByPosition.get(sel.position_id) ?? new Set<string>();
+              const selectedIds = (sel.candidate_ids ?? []).filter((cid) => validIds.has(cid));
+              if (selectedIds.length > 0) votedPositions.add(sel.position_id);
+              for (const cid of selectedIds) {
                 const key = `${sel.position_id}:${cid}`;
                 totals.set(key, (totals.get(key) ?? 0) + 1);
+              }
+            }
+            for (const position of electionPositions) {
+              if (!votedPositions.has(position.id)) {
+                undecidedCounts.set(position.id, (undecidedCounts.get(position.id) ?? 0) + 1);
               }
             }
           } catch (err) {
@@ -425,10 +449,6 @@ export default async function handler(req: Req, res: Res) {
           .set({ submitted_share: null })
           .where(eq(trusteeRecords.tally_session_id, tally.id));
 
-        const electionCandidates = await db
-          .select()
-          .from(candidates)
-          .where(eq(candidates.election_id, election_id));
         await db
           .delete(certifiedResults)
           .where(eq(certifiedResults.election_id, election_id));
@@ -441,6 +461,19 @@ export default async function handler(req: Req, res: Res) {
             position_id: candidate.position_id,
             candidate_id: candidate.id,
             total_votes: voteCount,
+            percentage: pct,
+            state: 'preliminary',
+          });
+        }
+        for (const position of electionPositions) {
+          const undecided = undecidedCounts.get(position.id) ?? 0;
+          const pct =
+            ballotList.length > 0 ? ((undecided / ballotList.length) * 100).toFixed(2) : '0.00';
+          await db.insert(certifiedResults).values({
+            election_id,
+            position_id: position.id,
+            candidate_id: null,
+            total_votes: undecided,
             percentage: pct,
             state: 'preliminary',
           });

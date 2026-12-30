@@ -123,8 +123,15 @@ interface PdfFonts {
   bold: PDFFont;
 }
 
+export interface PdfSummaryMetric {
+  label: string;
+  value: unknown;
+}
+
 export interface PdfReportOptions {
   generatedAt?: Date;
+  summary?: PdfSummaryMetric[];
+  undecidedByPosition?: Record<string, number>;
 }
 
 function pad2(value: number) {
@@ -240,6 +247,76 @@ function splitPdfTitle(title: string): { main: string; context: string } {
     };
   }
   return { main: normalizePdfText(raw).trim() || 'Report', context: '' };
+}
+
+function isUndecidedResultRow(row: Record<string, unknown>): boolean {
+  return row.is_undecided === true || row.is_undecided === 'true' || row.is_undecided === 'Yes';
+}
+
+function drawSummaryCards(
+  page: PDFPage,
+  fonts: PdfFonts,
+  summary: PdfSummaryMetric[],
+  yTop: number
+): number {
+  if (!summary.length) return yTop;
+  const { width, margin } = PDF_PAGE;
+  const usable = width - margin * 2;
+  const columns = summary.length <= 4 ? summary.length : summary.length <= 6 ? 3 : 4;
+  const gap = 8;
+  const cardHeight = 34;
+  const rowGap = 8;
+  const cardWidth = (usable - gap * (columns - 1)) / columns;
+  const totalRows = Math.ceil(summary.length / columns);
+
+  summary.forEach((metric, index) => {
+    const row = Math.floor(index / columns);
+    const col = index % columns;
+    const x = margin + col * (cardWidth + gap);
+    const top = yTop - row * (cardHeight + rowGap);
+    page.drawRectangle({
+      x,
+      y: top - cardHeight,
+      width: cardWidth,
+      height: cardHeight,
+      color: PDF_COLORS.brand50,
+    });
+    page.drawRectangle({
+      x,
+      y: top - cardHeight,
+      width: 2.5,
+      height: cardHeight,
+      color: PDF_COLORS.brand500,
+    });
+    const label = truncatePdfText(
+      normalizePdfText(metric.label).toUpperCase(),
+      cardWidth - 18,
+      fonts.bold,
+      6.2
+    );
+    page.drawText(label, {
+      x: x + 10,
+      y: top - 12,
+      size: 6.2,
+      font: fonts.bold,
+      color: PDF_COLORS.ink500,
+    });
+    const value = truncatePdfText(
+      pdfCellText(metric.value, { key: 'value', label: metric.label }),
+      cardWidth - 18,
+      fonts.bold,
+      11
+    );
+    page.drawText(value, {
+      x: x + 10,
+      y: top - 26,
+      size: 11,
+      font: fonts.bold,
+      color: PDF_COLORS.brand900,
+    });
+  });
+
+  return yTop - totalRows * cardHeight - (totalRows - 1) * rowGap - 12;
 }
 
 function isNumericLike(value: unknown): boolean {
@@ -570,6 +647,9 @@ export async function buildPdfReport(
   }
 
   let y = metaBaseline - 14;
+  if (options.summary?.length) {
+    y = drawSummaryCards(page, fonts, options.summary, y);
+  }
 
   const newPage = () => {
     page = doc.addPage([width, height]);
@@ -610,6 +690,7 @@ export async function buildPdfReport(
 
     const maxByPosition = new Map<string, number>();
     for (const row of rows) {
+      if (isUndecidedResultRow(row)) continue;
       const key = String(row[positionColumn.key] ?? '').trim() || 'Unassigned position';
       const votes = Number(row.total_votes ?? 0);
       const safeVotes = Number.isFinite(votes) ? votes : 0;
@@ -619,6 +700,7 @@ export async function buildPdfReport(
     interface ResultGroup {
       position: string;
       entries: Array<{ row: Record<string, unknown>; winner: boolean }>;
+      undecided: number;
     }
     const groups: ResultGroup[] = [];
     const groupMap = new Map<string, ResultGroup>();
@@ -627,15 +709,23 @@ export async function buildPdfReport(
       const key = String(row[positionColumn.key] ?? '').trim() || 'Unassigned position';
       let group = groupMap.get(key);
       if (!group) {
-        group = { position: key, entries: [] };
+        group = { position: key, entries: [], undecided: 0 };
         groupMap.set(key, group);
         groups.push(group);
       }
+      const isUndecided = isUndecidedResultRow(row);
       const votes = Number(row.total_votes ?? 0);
       const max = maxByPosition.get(key) ?? 0;
-      const winner = max > 0 && Number.isFinite(votes) && votes === max;
+      const winner = !isUndecided && max > 0 && Number.isFinite(votes) && votes === max;
       if (winner) winnerRows.add(row);
+      if (isUndecided && Number.isFinite(votes)) group.undecided += votes;
       group.entries.push({ row, winner });
+    }
+    for (const group of groups) {
+      const mapped = options.undecidedByPosition?.[group.position];
+      if (typeof mapped === 'number' && Number.isFinite(mapped)) {
+        group.undecided = mapped;
+      }
     }
 
     const widths = computeColumnWidths(displayColumns, rows, fonts, usable, {
@@ -643,7 +733,7 @@ export async function buildPdfReport(
       minByKey: { candidate: 130 },
     });
 
-    const drawPositionHeader = (position: string, count: number) => {
+    const drawPositionHeader = (position: string, count: number, undecided: number) => {
       const { positionHeaderHeight } = PDF_PAGE;
       page.drawRectangle({
         x: margin,
@@ -659,9 +749,15 @@ export async function buildPdfReport(
         height: positionHeaderHeight,
         color: PDF_COLORS.brand600,
       });
+      const undecidedLabel = `Undecided: ${undecided} vote${undecided === 1 ? '' : 's'}`;
+      const countLabel = `${count} candidate${count === 1 ? '' : 's'}`;
+      const undecidedWidth = fonts.bold.widthOfTextAtSize(undecidedLabel, 7.5);
+      const countWidth = fonts.regular.widthOfTextAtSize(countLabel, 7.5);
+      const gap = 12;
+      const rightWidth = undecidedWidth + gap + countWidth;
       const label = truncatePdfText(
         normalizePdfText(position),
-        usable - 140,
+        usable - 24 - rightWidth,
         fonts.bold,
         9.5
       );
@@ -672,8 +768,13 @@ export async function buildPdfReport(
         font: fonts.bold,
         color: PDF_COLORS.brand900,
       });
-      const countLabel = `${count} candidate${count === 1 ? '' : 's'}`;
-      const countWidth = fonts.regular.widthOfTextAtSize(countLabel, 7.5);
+      page.drawText(undecidedLabel, {
+        x: margin + usable - 8 - countWidth - gap - undecidedWidth,
+        y: y - 14,
+        size: 7.5,
+        font: fonts.bold,
+        color: PDF_COLORS.ink900,
+      });
       page.drawText(countLabel, {
         x: margin + usable - 8 - countWidth,
         y: y - 14,
@@ -685,6 +786,7 @@ export async function buildPdfReport(
     };
 
     groups.forEach((group, groupIndex) => {
+      const candidateCount = group.entries.filter((entry) => !isUndecidedResultRow(entry.row)).length;
       ensureSpace(
         PDF_PAGE.positionHeaderHeight +
           PDF_PAGE.tableHeaderHeight +
@@ -692,21 +794,24 @@ export async function buildPdfReport(
           (groupIndex > 0 ? 10 : 0)
       );
       if (groupIndex > 0) y -= 10;
-      drawPositionHeader(group.position, group.entries.length);
+      drawPositionHeader(group.position, candidateCount, group.undecided);
       y = drawTableHeader(page, fonts, displayColumns, widths, displayNumeric, y);
 
       group.entries.forEach((entry, rowIndex) => {
         if (y - rowHeight < footerTop) {
           newPage();
-          drawPositionHeader(group.position, group.entries.length);
+          drawPositionHeader(group.position, candidateCount, group.undecided);
           y = drawTableHeader(page, fonts, displayColumns, widths, displayNumeric, y);
         }
         const { row, winner } = entry;
-        const background = winner
-          ? PDF_COLORS.amber50
-          : rowIndex % 2 === 1
-            ? PDF_COLORS.ink50
-            : PDF_COLORS.white;
+        const undecidedRow = isUndecidedResultRow(row);
+        const background = undecidedRow
+          ? PDF_COLORS.brand50
+          : winner
+            ? PDF_COLORS.amber50
+            : rowIndex % 2 === 1
+              ? PDF_COLORS.ink50
+              : PDF_COLORS.white;
         page.drawRectangle({
           x: margin,
           y: y - rowHeight,
@@ -865,9 +970,10 @@ export async function sendPdf(
   filename: string,
   columns: CsvColumn[],
   rows: Record<string, unknown>[],
-  title = 'Report'
+  title = 'Report',
+  options: PdfReportOptions = {}
 ) {
-  const bytes = await buildPdfReport(columns, rows, title);
+  const bytes = await buildPdfReport(columns, rows, title, options);
   res.writeHead(200, {
     'Content-Type': 'application/pdf',
     'Content-Disposition': `attachment; filename="${filename}"`,

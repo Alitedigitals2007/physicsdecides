@@ -106,6 +106,34 @@ describe('report exports', () => {
     expect(Buffer.from(bytes.subarray(0, 5)).toString()).toBe('%PDF-');
   });
 
+  it('renders election summary stats and undecided totals in results PDFs', async () => {
+    const bytes = await buildPdfReport(
+      [
+        { key: 'position', label: 'Position' },
+        { key: 'candidate', label: 'Candidate' },
+        { key: 'total_votes', label: 'Votes' },
+        { key: 'percentage', label: 'Percentage' },
+      ],
+      [
+        { position: 'Chairperson', candidate: 'Alice Johnson', total_votes: 10, percentage: '50.00', is_undecided: false },
+        { position: 'Chairperson', candidate: 'Bob Smith', total_votes: 6, percentage: '30.00', is_undecided: false },
+        { position: 'Chairperson', candidate: 'Undecided', total_votes: 4, percentage: '20.00', is_undecided: true },
+      ],
+      'Results Report — Demo Election',
+      {
+        generatedAt: new Date('2026-12-30T10:45:00Z'),
+        summary: [
+          { label: 'Registered voters', value: 50 },
+          { label: 'Accredited voters', value: 40 },
+          { label: 'Votes cast', value: 20 },
+        ],
+        undecidedByPosition: { Chairperson: 4 },
+      }
+    );
+    expect(bytes.length).toBeGreaterThan(500);
+    expect(Buffer.from(bytes.subarray(0, 5)).toString()).toBe('%PDF-');
+  });
+
   it('builds a multi-page styled PDF for large datasets', async () => {
     const manyRows = Array.from({ length: 60 }, (_, i) => ({
       name: `Voter ${i + 1}`,

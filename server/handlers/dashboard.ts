@@ -12,6 +12,8 @@ import {
   electionOfficers,
   screeningOfficers,
   encryptedBallots,
+  complaints,
+  appeals,
 } from '../../db/schema';
 import { eq, inArray, desc, ne } from 'drizzle-orm';
 import { syncElectionLifecycle } from '../../lib/lifecycle';
@@ -19,6 +21,8 @@ import { syncElectionLifecycle } from '../../lib/lifecycle';
 export default async function handler(req: Req, res: Res) {
   try {
     if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed' });
+    const url = new URL(req.url!, `http://${req.headers.host}`);
+    const electionId = url.searchParams.get('election_id');
     await withAuth(req, res, ['platform_owner', 'election_officer', 'screening_officer'], async (user) => {
       if (user.role === 'screening_officer') {
         const assignments = await db
@@ -109,6 +113,16 @@ export default async function handler(req: Req, res: Res) {
 
       const totalVoted = Object.values(votesByElection).reduce((a: number, b: number) => a + b, 0);
 
+      // Complaint / appeal totals
+      const complaintList = await db
+        .select({ id: complaints.id, status: complaints.status })
+        .from(complaints);
+      const appealList = await db
+        .select({ id: appeals.id, status: appeals.status })
+        .from(appeals);
+      const openComplaints = complaintList.filter((c) => !['resolved', 'dismissed', 'closed'].includes(c.status)).length;
+      const openAppeals = appealList.filter((a) => !['resolved', 'dismissed', 'closed'].includes(a.status)).length;
+
       // Per-election breakdown for live / ongoing elections
       const perElection = electionList.map((el: any) => {
         const evoters = voterRows.filter((v) => v.election_id === el.id);
@@ -132,6 +146,11 @@ export default async function handler(req: Req, res: Res) {
       const totalAccredited = voterRows.filter((v) => v.is_accredited).length;
       const yetToVote = Math.max(0, totalAccredited - totalVoted);
 
+      let liveElections = perElection;
+      if (electionId) {
+        liveElections = perElection.filter((e) => e.id === electionId);
+      }
+
       return json(res, 200, {
         elections: {
           total: electionList.length,
@@ -149,7 +168,15 @@ export default async function handler(req: Req, res: Res) {
         },
         screening: { inProgress: screeningInProgress },
         officers: { count: officerCount },
-        live: perElection,
+        complaints: {
+          total: complaintList.length,
+          open: openComplaints,
+        },
+        appeals: {
+          total: appealList.length,
+          open: openAppeals,
+        },
+        live: liveElections,
         recentActivity,
       });
   });

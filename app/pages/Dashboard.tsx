@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import {
   Building2, Users, ClipboardList, ShieldAlert, FileText, ArrowRight, Plus,
   Activity, CalendarClock, CheckCircle2, Archive, Vote, ShieldCheck,
-  UserPlus, Mail,
+  UserPlus, Mail, MessageSquare, Gavel,
 } from 'lucide-react';
 
 function statusTone(status: string) {
@@ -127,13 +127,15 @@ export default function Dashboard() {
           ))}
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-8">
           <StatCard label="Total elections" value={e.total ?? '--'} icon={Building2} tone="brand" />
           <StatCard label="Active elections" value={e.active ?? '--'} icon={ShieldAlert} tone="amber" />
           <StatCard label="Registered voters" value={stats?.voters?.registered ?? '--'} icon={Users} tone="blue" />
           <StatCard label="Accredited voters" value={stats?.voters?.accredited ?? '--'} icon={ClipboardList} tone="emerald" />
           <StatCard label="Voted" value={stats?.voters?.voted ?? '--'} icon={CheckCircle2} tone="violet" />
           <StatCard label="Yet to vote" value={stats?.voters?.yetToVote ?? '--'} icon={CalendarClock} tone="amber" />
+          <StatCard label="Open complaints" value={stats?.complaints?.open ?? '--'} icon={MessageSquare} tone="amber" />
+          <StatCard label="Open appeals" value={stats?.appeals?.open ?? '--'} icon={Gavel} tone="amber" />
         </div>
       )}
 

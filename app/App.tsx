@@ -21,6 +21,8 @@ import Officers from './pages/Officers';
 import BulkImport from './pages/BulkImport';
 import PublicElections from './pages/PublicElections';
 import PublicElection from './pages/PublicElection';
+import PublicComplaints from './pages/PublicComplaints';
+import PublicAppeals from './pages/PublicAppeals';
 import ScreeningPublic from './pages/ScreeningPublic';
 import Complaints from './pages/Complaints';
 import Appeals from './pages/Appeals';
@@ -60,6 +62,10 @@ function Shell() {
           <Route path="/verify" element={<VerifyBallot />} />
           <Route path="/public" element={<PublicElections />} />
           <Route path="/public/:id" element={<PublicElection />} />
+          <Route path="/public/complaints" element={<PublicComplaints />} />
+          <Route path="/public/complaints/:id" element={<PublicComplaints />} />
+          <Route path="/public/appeals" element={<PublicAppeals />} />
+          <Route path="/public/appeals/:id" element={<PublicAppeals />} />
           <Route path="/public/screening/:id" element={<ScreeningPublic />} />
           <Route path="/" element={<Home />} />
           <Route element={<ProtectedRoute />}>

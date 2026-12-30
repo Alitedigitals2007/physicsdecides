@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import {
   Users, ClipboardList, ArrowLeft, ShieldCheck, CheckCircle2, Circle, Clock3,
   Image as ImageIcon, UserCheck, Settings2, ExternalLink, Timer, CalendarClock, Save, Trash2, Copy, Check,
+  Award, BellRing, Mail,
 } from 'lucide-react';
 import { describeElectionTimer, toDateTimeLocalValue, localInputToIso, formatDateRange } from '../lib/schedule';
 import { useNow } from '../lib/useNow';
@@ -30,6 +31,7 @@ const STATUS_STYLES: Record<string, string> = {
 export default function ElectionDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const isOwner = user?.role === 'platform_owner';
   const [election, setElection] = useState<any>(null);
@@ -41,10 +43,12 @@ export default function ElectionDetail() {
   const [positions, setPositions] = useState<any[]>([]);
   const [candidates, setCandidates] = useState<any[]>([]);
   const [counts, setCounts] = useState({ positions: 0, candidates: 0, voters: 0, accredited: 0 });
+  const [liveStats, setLiveStats] = useState<any>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedPublic, setCopiedPublic] = useState(false);
   const now = useNow(1000);
 
   const load = useCallback(() => {
@@ -54,8 +58,9 @@ export default function ElectionDetail() {
       api.get(`/positions?election_id=${id}`).catch(() => ({ positions: [] })),
       api.get(`/candidates?election_id=${id}`).catch(() => ({ candidates: [] })),
       api.get(`/voters?election_id=${id}`).catch(() => ({ voters: [] })),
+      api.get(`/dashboard?election_id=${id}`).catch(() => null),
     ])
-      .then(([electionRes, positionsRes, candidatesRes, votersRes]: any[]) => {
+      .then(([electionRes, positionsRes, candidatesRes, votersRes, dashboardRes]: any[]) => {
         const el = electionRes.election;
         setElection(el);
         setStatus(el?.status || 'draft');
@@ -73,6 +78,8 @@ export default function ElectionDetail() {
           voters: voterList.length,
           accredited: voterList.filter((v: any) => v.is_accredited).length,
         });
+        const liveList = (dashboardRes && dashboardRes.live) || [];
+        setLiveStats(liveList.find((e: any) => e.id === id) || null);
         setLoading(false);
       })
       .catch((err: any) => {
@@ -126,6 +133,17 @@ export default function ElectionDetail() {
     if (!url) return;
     try {
       await navigator.clipboard.writeText(url);
+      setCopiedPublic(true);
+      setTimeout(() => setCopiedPublic(false), 1800);
+    } catch {
+      setError('Could not copy link. Select and copy it manually.');
+    }
+  };
+
+  const copyComplaintsLink = async () => {
+    const url = `${window.location.origin}/public/complaints?election_id=${id}`;
+    try {
+      await navigator.clipboard.writeText(url);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -144,23 +162,7 @@ export default function ElectionDetail() {
     return Math.round(((now.getTime() - start) / (end - start)) * 100);
   }, [election, now]);
 
-  if (loading) {
-    return (
-      <div className="space-y-4">
-        <div className="h-8 w-56 animate-pulse rounded-lg bg-ink-200" />
-        <div className="surface h-48 animate-pulse bg-ink-100/60" />
-      </div>
-    );
-  }
-  if (!election) {
-    return (
-      <div className="surface p-10 text-center">
-        <p className="text-ink-600">{error || 'Election not found.'}</p>
-        <Link to="/elections" className="link mt-3 inline-block">Back to elections</Link>
-      </div>
-    );
-  }
-
+  const openCount = positions.length ? 0 : 0;
   const setupSteps = [
     {
       title: 'Positions',
@@ -186,10 +188,49 @@ export default function ElectionDetail() {
       icon: UserCheck,
       cta: counts.voters ? 'Manage voters' : 'Add voters',
     },
+    {
+      title: 'Complaints & appeals',
+      description: 'Review and respond to election complaints and appeals',
+      count: 0,
+      href: `/complaints?election_id=${id}`,
+      icon: BellRing,
+      cta: 'Manage complaints',
+    },
   ];
+
+  const complaintLinks = [
+    {
+      title: 'Complaints (public view)',
+      url: `${window.location.origin}/public/complaints?election_id=${id}`,
+      label: 'Voter complaint link',
+    },
+    {
+      title: 'Appeals',
+      url: `${window.location.origin}/public/appeals`,
+      label: 'Public appeals list',
+    },
+  ];
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-8 w-56 animate-pulse rounded-lg bg-ink-200" />
+        <div className="surface h-48 animate-pulse bg-ink-100/60" />
+      </div>
+    );
+  }
+  if (!election) {
+    return (
+      <div className="surface p-10 text-center">
+        <p className="text-ink-600">{error || 'Election not found.'}</p>
+        <Link to="/elections" className="link mt-3 inline-block">Back to elections</Link>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="election-page-noprint flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <Link to="/elections" className="link inline-flex items-center gap-1.5">
@@ -228,51 +269,74 @@ export default function ElectionDetail() {
         <div className="election-page-noprint animate-fade-up rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
       )}
 
-      <div className="election-page-noprint surface animate-fade-up relative overflow-hidden p-5 sm:p-6">
-        <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-brand-100/70 blur-3xl" />
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-brand-600">
-              <Timer className="h-4 w-4" /> Election timer
-            </div>
-            <div className="mt-3 flex flex-wrap items-end gap-4">
-              <div>
-                <p className="text-xs font-medium text-ink-500">{timer?.label}</p>
-                <p className={`font-display text-3xl font-extrabold tracking-tight sm:text-4xl ${
-                  timer?.state === 'open' ? 'text-emerald-600' : timer?.state === 'upcoming' ? 'text-brand-600' : 'text-ink-700'
-                }`}>
-                  {timer?.countdown || '—'}
-                </p>
+      {/* Timer + live dashboard side by side */}
+      <div className="election-page-noprint grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="surface animate-fade-up relative overflow-hidden p-5 sm:p-6 lg:col-span-2">
+          <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-brand-100/70 blur-3xl" />
+          <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-brand-600">
+                <Timer className="h-4 w-4" /> Election timer
               </div>
-              <div className="pb-1 text-sm text-ink-500">
-                <p className="flex items-center gap-1.5"><CalendarClock className="h-4 w-4" /> {formatDateRange(election.starts_at, election.ends_at)}</p>
+              <div className="mt-3 flex flex-wrap items-end gap-4">
+                <div>
+                  <p className="text-xs font-medium text-ink-500">{timer?.label}</p>
+                  <p className={`font-display text-3xl font-extrabold tracking-tight sm:text-4xl ${
+                    timer?.state === 'open' ? 'text-emerald-600' : timer?.state === 'upcoming' ? 'text-brand-600' : 'text-ink-700'
+                  }`}>
+                    {timer?.countdown || '—'}
+                  </p>
+                </div>
+                <div className="pb-1 text-sm text-ink-500">
+                  <p className="flex items-center gap-1.5"><CalendarClock className="h-4 w-4" /> {formatDateRange(election.starts_at, election.ends_at)}</p>
+                </div>
               </div>
+              <div className="mt-4 h-2 w-full max-w-xl overflow-hidden rounded-full bg-ink-100">
+                <div
+                  className={`h-full rounded-full transition-all duration-700 ${
+                    timer?.state === 'ended' ? 'bg-ink-400' : 'bg-gradient-to-r from-brand-500 to-cyan-400'
+                  }`}
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+              <p className="mt-2 text-xs text-ink-500">
+                {election.status === 'voting'
+                  ? timer?.state === 'open'
+                    ? 'Voting is open now. Ballots are accepted until the end time.'
+                    : timer?.state === 'upcoming'
+                      ? 'Status is voting, but ballots unlock when the start time is reached.'
+                      : 'The voting window has ended and ballots are closed.'
+                  : 'Set status to "voting" for the timer to open the ballot.'}
+              </p>
             </div>
-            <div className="mt-4 h-2 w-full max-w-xl overflow-hidden rounded-full bg-ink-100">
-              <div
-                className={`h-full rounded-full transition-all duration-700 ${
-                  timer?.state === 'ended' ? 'bg-ink-400' : 'bg-gradient-to-r from-brand-500 to-cyan-400'
-                }`}
-                style={{ width: `${progress}%` }}
-              />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
+              <MiniStat label="Positions" value={counts.positions} />
+              <MiniStat label="Candidates" value={counts.candidates} />
+              <MiniStat label="Voters" value={counts.voters} />
+              <MiniStat label="Accredited" value={counts.accredited} tone="emerald" />
             </div>
-            <p className="mt-2 text-xs text-ink-500">
-              {election.status === 'voting'
-                ? timer?.state === 'open'
-                  ? 'Voting is open now. Ballots are accepted until the end time.'
-                  : timer?.state === 'upcoming'
-                    ? 'Status is voting, but ballots unlock when the start time is reached.'
-                    : 'The voting window has ended and ballots are closed.'
-                : 'Set status to "voting" for the timer to open the ballot.'}
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
-            <MiniStat label="Positions" value={counts.positions} />
-            <MiniStat label="Candidates" value={counts.candidates} />
-            <MiniStat label="Voters" value={counts.voters} />
-            <MiniStat label="Accredited" value={counts.accredited} tone="emerald" />
           </div>
         </div>
+
+        {/* Live turnout dashboard strip */}
+        {liveStats && (
+          <div className="surface animate-fade-up overflow-hidden p-5 sm:p-6">
+            <div className="flex items-center gap-2 mb-3">
+              <BellRing className="h-4 w-4 text-brand-600" />
+              <h2 className="font-display text-base font-bold text-ink-900">Live turnout</h2>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              <MiniStat label="Registered" value={liveStats.registered ?? 0} />
+              <MiniStat label="Accredited" value={liveStats.accredited ?? 0} tone="emerald" />
+              <MiniStat label="Voted" value={liveStats.voted ?? 0} tone="brand" />
+              <MiniStat label="Yet to vote" value={liveStats.yetToVote ?? 0} tone="amber" />
+              <MiniStat label="Turnout %" value={liveStats.turnoutPercent ?? 0} tone="blue" />
+            </div>
+            <p className="mt-3 text-xs text-ink-500">
+              Updates automatically while voting is open. <Link to={`/elections/${id}`} className="link ml-1">Refresh</Link>.
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="election-page-noprint">
@@ -311,6 +375,30 @@ export default function ElectionDetail() {
             );
           })}
         </div>
+      </div>
+
+      {/* Governance: complaints & appeals with shareable links */}
+      <div className="election-page-noprint grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {complaintLinks.map((link) => (
+          <div key={link.title} className="surface p-5 sm:p-6">
+            <div className="flex items-center gap-2 mb-2">
+              <Mail className="h-4 w-4 text-brand-600" />
+              <h3 className="font-display text-sm font-bold text-ink-900">{link.title}</h3>
+            </div>
+            <p className="mt-1 text-sm text-ink-500">Share this link with voters so they can see complaints and appeals for this election.</p>
+            <div className="mt-3 flex items-center gap-2 sm:flex-col sm:items-start">
+              <input
+                readOnly
+                value={link.url}
+                className="flex-1 input pl-9 pr-8 text-xs font-mono text-ink-600 border-ink-200"
+              />
+              <button type="button" onClick={() => navigator.clipboard.writeText(link.url)} className="btn-secondary btn-sm shrink-0">
+                Copy link
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-ink-400">{link.label}</p>
+          </div>
+        ))}
       </div>
 
       <div className="election-page-noprint">
@@ -394,8 +482,8 @@ export default function ElectionDetail() {
                         {`${window.location.origin}/public/${election.id}`}
                       </code>
                       <button type="button" onClick={copyPublicLink} className="btn-secondary btn-sm shrink-0">
-                        {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                        {copied ? 'Copied' : 'Copy link'}
+                        {copiedPublic ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                        {copiedPublic ? 'Copied' : 'Copy link'}
                       </button>
                     </div>
                     <p className="field-hint">Share this standalone link; the public page is not listed in the app navigation.</p>
@@ -419,13 +507,17 @@ export default function ElectionDetail() {
   );
 }
 
-function MiniStat({ label, value, tone = 'brand' }: { label: string; value: number; tone?: 'brand' | 'emerald' }) {
+function MiniStat({ label, value, tone = 'brand' }: { label: string; value: number; tone?: 'brand' | 'emerald' | 'blue' | 'amber' }) {
+  const toneClasses: Record<string, string> = {
+    brand: 'border-ink-100 bg-ink-50/70',
+    emerald: 'border-emerald-100 bg-emerald-50/70',
+    blue: 'border-blue-100 bg-blue-50/70',
+    amber: 'border-amber-100 bg-amber-50/70',
+  };
   return (
-    <div className={`rounded-2xl border p-3.5 ${tone === 'emerald' ? 'border-emerald-100 bg-emerald-50/70' : 'border-ink-100 bg-ink-50/70'}`}>
+    <div className={`rounded-2xl border p-3.5 ${toneClasses[tone] || toneClasses.brand}`}>
       <p className="font-display text-2xl font-bold text-ink-900">{value}</p>
-      <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-ink-500">
-        {tone === 'emerald' && <Clock3 className="h-3 w-3" />} {label}
-      </p>
+      <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-ink-500">{label}</p>
     </div>
   );
 }

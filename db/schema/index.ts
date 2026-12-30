@@ -473,6 +473,15 @@ export const complaints = pgTable('complaints', {
   resolved_at: timestamp('resolved_at'),
 });
 
+// ===== Complaint managers (who manages complaints/appeals for an election) =====
+export const complaint_managers = pgTable('complaint_managers', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  user_id: uuid('user_id').notNull().references(() => platformUsers.id, { onDelete: 'cascade' }),
+  election_id: uuid('election_id').references(() => elections.id, { onDelete: 'set null' }),
+  assigned_by: uuid('assigned_by').notNull().references(() => platformUsers.id),
+  assigned_at: timestamp('assigned_at').defaultNow().notNull(),
+});
+
 export const appeals = pgTable('appeals', {
   id: uuid('id').defaultRandom().primaryKey(),
   complaint_id: uuid('complaint_id').notNull().references(() => complaints.id, { onDelete: 'cascade' }),

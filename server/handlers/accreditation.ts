@@ -4,22 +4,24 @@ import { withAuth } from '../lib/auth';
 import { json, handleError, getBody } from '../lib/response';
 import {
   accreditationCredentials,
+  anonymousVotingCredentials,
   voters,
   elections,
   spentCredentials,
-  anonymousVotingCredentials,
 } from '../../db/schema';
-import { generateSecureToken, hashToken } from '../../lib/tokens';
 import { auditLog } from '../../lib/audit';
 import {
+  buildVotingLink,
   ensureAccreditationCredential,
+  ensureVotingCredential,
   getVoterCredentialHistory,
   markVoterAccredited,
   trySendAccreditationEmail,
+  trySendVotingLinkEmail,
 } from '../lib/accreditation';
-import { appUrl } from '../lib/accreditation';
 import { eq, desc, and, inArray, ne } from 'drizzle-orm';
-import { sendVotingLinkEmail } from '../../lib/email';
+import { syncElectionLifecycle } from '../../lib/lifecycle';
+import { getVotingWindowState } from '../../lib/election-window';
 
 export default async function handler(req: Req, res: Res) {
   try {
@@ -87,43 +89,18 @@ export default async function handler(req: Req, res: Res) {
           );
         await db.insert(spentCredentials).values({ credential_id: credentialId });
         await markVoterAccredited(cred.voter_id);
-
-        // Issue an anonymous voting credential. The raw token is returned once
-        // and only its hash is stored, so the ballot box cannot join it back
-        // to the voter eligibility record.
-        const anonToken = generateSecureToken();
-        await db.insert(anonymousVotingCredentials).values({
-          election_id: cred.election_id,
-          credential_hash: hashToken(anonToken),
-          is_used: false,
-        });
         await auditLog({
           action: 'voter_accredited',
           affectedRecord: 'accreditation_credentials',
           affectedRecordId: credentialId,
           metadata: { election_id: cred.election_id },
         });
-        // Send the separate "voting link" email for voters who completed accreditation.
-        try {
-          const [voter] = await db
-            .select()
-            .from(voters)
-            .where(eq(voters.id, cred.voter_id));
-          const [electionRow] = await db
-            .select()
-            .from(elections)
-            .where(eq(elections.id, cred.election_id));
-          if (voter && electionRow) {
-            const voteLink =
-              `${appUrl()}/vote?election_id=${cred.election_id}&credential=${encodeURIComponent(anonToken)}`;
-            await sendVotingLinkEmail(voter.email, electionRow.name, voteLink);
-          }
-        } catch (e) {
-          console.error('Failed to send voting link email', e);
-        }
+        // Accreditation is complete. The voting link is NOT generated or sent
+        // here: it is sent separately to accredited voters on election day so
+        // the two links remain independent.
         return json(res, 200, {
           ok: true,
-          anonymousCredential: anonToken,
+          accredited: true,
           electionId: cred.election_id,
         });
       }
@@ -189,7 +166,7 @@ export default async function handler(req: Req, res: Res) {
           });
           if (result.alreadyUsed || !result.link) {
             return json(res, 409, {
-              error: 'This voter has already used their accreditation link and cast access.',
+              error: 'This voter has already completed accreditation.',
               credential: result.credential,
             });
           }
@@ -218,7 +195,7 @@ export default async function handler(req: Req, res: Res) {
           });
         }
 
-        if (body.action === 'issue_bulk' || body.action === 'send_vote_links') {
+        if (body.action === 'issue_bulk') {
           const electionId = body.election_id;
           if (!electionId) return json(res, 400, { error: 'election_id required' });
           const [election] = await db
@@ -229,10 +206,7 @@ export default async function handler(req: Req, res: Res) {
           const ids: string[] = Array.isArray(body.ids)
             ? body.ids.filter((x: unknown) => typeof x === 'string')
             : [];
-          const accreditedOnly =
-            body.accredited_only !== undefined
-              ? body.accredited_only === true
-              : body.action === 'send_vote_links';
+          const accreditedOnly = body.accredited_only === true;
 
           const filters = [eq(voters.election_id, electionId)];
           if (ids.length) filters.push(inArray(voters.id, ids));
@@ -252,7 +226,7 @@ export default async function handler(req: Req, res: Res) {
           }> = [];
           const alreadyUsed: string[] = [];
           const shouldSend = body.send_email !== false;
-          const autoAccredit = body.auto_accredit !== false;
+          const autoAccredit = body.auto_accredit === true;
 
           for (const voter of targetVoters) {
             const result = await ensureAccreditationCredential(voter.id, electionId);
@@ -279,10 +253,7 @@ export default async function handler(req: Req, res: Res) {
 
           await auditLog({
             actorId: user.id,
-            action:
-              body.action === 'send_vote_links'
-                ? 'vote_links_sent'
-                : 'accreditation_bulk_issued',
+            action: 'accreditation_bulk_issued',
             affectedRecord: 'elections',
             affectedRecordId: electionId,
             metadata: {
@@ -296,6 +267,136 @@ export default async function handler(req: Req, res: Res) {
             issued,
             alreadyUsedCount: alreadyUsed.length,
             emailsSent: issued.filter((i) => i.emailSent).length,
+          });
+        }
+
+        if (body.action === 'send_vote_links') {
+          const electionId = body.election_id;
+          if (!electionId) return json(res, 400, { error: 'election_id required' });
+          await syncElectionLifecycle();
+          const [election] = await db
+            .select()
+            .from(elections)
+            .where(eq(elections.id, electionId));
+          if (!election) return json(res, 404, { error: 'Election not found' });
+
+          const windowState = getVotingWindowState(election);
+          if (election.status !== 'voting' || windowState === 'upcoming' || windowState === 'ended') {
+            const message =
+              windowState === 'upcoming'
+                ? 'Voting has not opened yet. Send voting links once the voting window opens.'
+                : windowState === 'ended'
+                  ? 'The voting window has ended. Voting links can no longer be sent.'
+                  : 'Voting is not open for this election. Set the election status to voting before sending voting links.';
+            return json(res, 400, { error: message });
+          }
+
+          const ids: string[] = Array.isArray(body.ids)
+            ? body.ids.filter((x: unknown) => typeof x === 'string')
+            : [];
+          // Voting links are only ever sent to voters who are accredited.
+          const filters = [
+            eq(voters.election_id, electionId),
+            eq(voters.is_accredited, true),
+          ];
+          if (ids.length) filters.push(inArray(voters.id, ids));
+          const targetVoters = await db
+            .select()
+            .from(voters)
+            .where(and(...filters));
+          if (!targetVoters.length) {
+            return json(res, 400, { error: 'No accredited voters found for this election' });
+          }
+
+          const issued: Array<{
+            voterId: string;
+            full_name: string;
+            email: string;
+            link: string;
+            reused: boolean;
+            emailSent: boolean;
+          }> = [];
+          const alreadyVoted: Array<{ voterId: string; full_name: string; email: string }> = [];
+          const shouldSend = body.send_email !== false;
+          const validHashes = new Set<string>();
+          const pending: Array<{
+            voter: (typeof targetVoters)[number];
+            link: string;
+            reused: boolean;
+          }> = [];
+
+          for (const voter of targetVoters) {
+            const result = await ensureVotingCredential(voter.id, electionId);
+            validHashes.add(result.credential.credential_hash);
+            if (result.alreadyUsed) {
+              alreadyVoted.push({ voterId: voter.id, full_name: voter.full_name, email: voter.email });
+              continue;
+            }
+            pending.push({
+              voter,
+              link: buildVotingLink(electionId, result.token),
+              reused: !result.created,
+            });
+          }
+
+          // When sending to everyone, remove any stale unused credentials that
+          // do not correspond to a current accredited voter. This cleans up
+          // credentials issued by the old flow (random token created during
+          // accreditation) so a voter cannot hold two valid voting links.
+          if (!ids.length) {
+            const unused = await db
+              .select({
+                id: anonymousVotingCredentials.id,
+                credential_hash: anonymousVotingCredentials.credential_hash,
+              })
+              .from(anonymousVotingCredentials)
+              .where(
+                and(
+                  eq(anonymousVotingCredentials.election_id, electionId),
+                  eq(anonymousVotingCredentials.is_used, false)
+                )
+              );
+            const staleIds = unused
+              .filter((row) => !validHashes.has(row.credential_hash))
+              .map((row) => row.id);
+            if (staleIds.length) {
+              await db
+                .delete(anonymousVotingCredentials)
+                .where(inArray(anonymousVotingCredentials.id, staleIds));
+            }
+          }
+
+          for (const item of pending) {
+            const emailSent = shouldSend
+              ? await trySendVotingLinkEmail(item.voter.email, election.name, item.link)
+              : false;
+            issued.push({
+              voterId: item.voter.id,
+              full_name: item.voter.full_name,
+              email: item.voter.email,
+              link: item.link,
+              reused: item.reused,
+              emailSent,
+            });
+          }
+
+          await auditLog({
+            actorId: user.id,
+            action: 'vote_links_sent',
+            affectedRecord: 'elections',
+            affectedRecordId: electionId,
+            metadata: {
+              count: issued.length,
+              already_voted: alreadyVoted.length,
+              emails_sent: issued.filter((i) => i.emailSent).length,
+            },
+          });
+          return json(res, 201, {
+            issuedCount: issued.length,
+            issued,
+            emailsSent: issued.filter((i) => i.emailSent).length,
+            alreadyVotedCount: alreadyVoted.length,
+            alreadyVoted,
           });
         }
 

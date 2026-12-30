@@ -42,26 +42,26 @@ export const DEFAULT_EMAIL_TEMPLATES: Record<EmailTemplateType, EmailTemplateDef
     subject: 'Your accreditation link for {{election_name}}',
     html_body: `
       <h2>Electionary - Voter Accreditation</h2>
-      <p>You are invited to accredit for the <strong>{{election_name}}</strong> election.</p>
-      <p>Click the link below to verify your eligibility and access the ballot:</p>
-      <p><a href="{{link}}" style="${BUTTON_STYLE}">Verify &amp; Vote</a></p>
-      <p>This link is single-use and expires shortly.</p>
+      <p>You are invited to complete accreditation for the <strong>{{election_name}}</strong> election.</p>
+      <p>Click the link below to verify your details and accredit yourself:</p>
+      <p><a href="{{link}}" style="${BUTTON_STYLE}">Complete Accreditation</a></p>
+      <p>This link is single-use and expires shortly. Your voting link will be sent separately when voting opens.</p>
     `,
     text_body:
-      'You are invited to accredit for the {{election_name}} election.\n{{link}}\n\nThis link is single-use and expires shortly.',
+      'You are invited to complete accreditation for the {{election_name}} election.\n{{link}}\n\nThis link is single-use and expires shortly. Your voting link will be sent separately when voting opens.',
   },
   voting_link: {
     type: 'voting_link',
     name: 'Voter voting link',
     subject: 'Your voting link for {{election_name}}',
     html_body: `
-      <h2>Electionary - Voter Voting</h2>
-      <p>You are accredited for the <strong>{{election_name}}</strong> election. Click the link below to access your secret ballot:</p>
-      <p><a href="{{link}}" style="${BUTTON_STYLE}">Open ballot</a></p>
-      <p>This link is single-use and expires shortly.</p>
+      <h2>Electionary - Voting Is Open</h2>
+      <p>Voting is now open for the <strong>{{election_name}}</strong> election. Click the link below to access your secret ballot:</p>
+      <p><a href="{{link}}" style="${BUTTON_STYLE}">Open Ballot</a></p>
+      <p>This voting link is single-use and was sent separately from your accreditation email. Keep it private.</p>
     `,
     text_body:
-      'You are accredited for the {{election_name}} election.\n{{link}}\n\nThis link is single-use and expires shortly.',
+      'Voting is now open for the {{election_name}} election.\n{{link}}\n\nThis voting link is single-use and was sent separately from your accreditation email. Keep it private.',
   },
   officer_invitation: {
     type: 'officer_invitation',

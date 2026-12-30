@@ -169,7 +169,7 @@ export default function ElectionDetail() {
     },
     {
       title: 'Voters & accreditation',
-      description: counts.voters ? `${counts.voters} voters • ${counts.accredited} accredited` : 'Bulk add voters and send voting links',
+      description: counts.voters ? `${counts.voters} voters • ${counts.accredited} accredited` : 'Bulk add voters and send accreditation links',
       count: counts.voters,
       href: `/elections/${id}/voters`,
       icon: UserCheck,

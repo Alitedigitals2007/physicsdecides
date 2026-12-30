@@ -38,14 +38,14 @@ const features = [
   {
     icon: Mail,
     title: 'Accreditation at scale',
-    body: 'Bulk add voters, accredit by default, and send or resend voting links in a click.',
+    body: 'Send accreditation links first, then send separate voting links to accredited voters when voting opens.',
     tint: 'from-rose-500 to-pink-600',
   },
 ];
 
 const steps = [
   { number: '01', title: 'Set up in minutes', body: 'Create an election, add positions, upload candidate photos from your phone, and set the timer.' },
-  { number: '02', title: 'Accredit & send links', body: 'Bulk import voters, auto-accredit them, and send voting links individually or to everyone.' },
+  { number: '02', title: 'Accredit, then send voting links', body: 'Bulk import voters and send accreditation links so they can accredit themselves. On election day, send voting links to accredited voters only.' },
   { number: '03', title: 'Vote anonymously', body: 'Voters verify their link and cast encrypted ballots from any device.' },
   { number: '04', title: 'Decrypt & certify', body: 'Trustees submit key shares, decrypt the tally, and publish certified results.' },
 ];

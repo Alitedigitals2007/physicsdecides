@@ -80,7 +80,7 @@ export default async function handler(req: Req, res: Res) {
           const rawRows = Array.isArray(body.voters) ? body.voters : [];
           if (!rawRows.length) return json(res, 400, { error: 'Add at least one voter' });
 
-          const autoAccredit = body.auto_accredit !== false;
+          const autoAccredit = body.auto_accredit === true;
           const sendLinks = body.send_links === true;
           const existing = await db
             .select({ email: voters.email, departmental_identifier: voters.departmental_identifier })
@@ -231,7 +231,7 @@ export default async function handler(req: Req, res: Res) {
         payload.departmental_identifier =
           String(body.departmental_identifier ?? '').trim() || email.split('@')[0];
         payload.election_id = electionId;
-        payload.is_accredited = body.is_accredited !== false;
+        payload.is_accredited = body.is_accredited === true;
         const [voter] = await db.insert(voters).values(payload as any).returning();
         await auditLog({ actorId: user.id, action: 'voter_created', affectedRecord: 'voters', affectedRecordId: voter.id, metadata: { election_id: voter.election_id } });
         return json(res, 201, { voter });

@@ -5,6 +5,7 @@ import { json, handleError, getBody } from '../lib/response';
 import { emailTemplates } from '../../db/schema';
 import { auditLog } from '../../lib/audit';
 import { EMAIL_TEMPLATE_VARIABLES, isEmailTemplateType } from '../../lib/email-templates';
+import { ensureDefaultEmailTemplates } from '../../lib/email';
 import { eq, asc } from 'drizzle-orm';
 
 export default async function handler(req: Req, res: Res) {
@@ -26,6 +27,7 @@ export default async function handler(req: Req, res: Res) {
           if (!template) return json(res, 404, { error: 'Template not found' });
           return json(res, 200, { template });
         }
+        await ensureDefaultEmailTemplates();
         const rows = await db
           .select()
           .from(emailTemplates)

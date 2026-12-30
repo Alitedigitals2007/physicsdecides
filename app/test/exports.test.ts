@@ -2,10 +2,13 @@ import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
 import {
   DEFAULT_EMAIL_TEMPLATES,
+  EMAIL_TEMPLATE_TYPES,
+  EMAIL_TEMPLATE_VARIABLES,
   renderEmailTemplate,
   isEmailTemplateType,
 } from '../../lib/email-templates';
 import { toCsv, toXlsxBuffer } from '../../server/lib/csv';
+import { deriveVotingToken, hashToken } from '../../lib/tokens';
 
 describe('email templates', () => {
   it('renders placeholders and blanks unknown ones', () => {
@@ -19,11 +22,30 @@ describe('email templates', () => {
   it('provides defaults for all core template types', () => {
     expect(isEmailTemplateType('magic_link')).toBe(true);
     expect(isEmailTemplateType('custom')).toBe(false);
-    for (const type of ['magic_link', 'accreditation', 'officer_invitation'] as const) {
+    expect(EMAIL_TEMPLATE_TYPES).toContain('accreditation');
+    expect(EMAIL_TEMPLATE_TYPES).toContain('voting_link');
+    for (const type of EMAIL_TEMPLATE_TYPES) {
       const def = DEFAULT_EMAIL_TEMPLATES[type];
       expect(def.subject).toBeTruthy();
       expect(def.html_body).toContain('{{link}}');
+      expect(EMAIL_TEMPLATE_VARIABLES[type]).toContain('link');
     }
+    expect(DEFAULT_EMAIL_TEMPLATES.accreditation.subject).not.toBe(
+      DEFAULT_EMAIL_TEMPLATES.voting_link.subject
+    );
+  });
+});
+
+describe('voting link tokens', () => {
+  it('derives a stable, voter-specific token without storing the raw value', () => {
+    const a = deriveVotingToken('voter-a', 'election-1', 'test-secret');
+    const aAgain = deriveVotingToken('voter-a', 'election-1', 'test-secret');
+    const b = deriveVotingToken('voter-b', 'election-1', 'test-secret');
+    const otherElection = deriveVotingToken('voter-a', 'election-2', 'test-secret');
+    expect(a).toBe(aAgain);
+    expect(a).not.toBe(b);
+    expect(a).not.toBe(otherElection);
+    expect(hashToken(a)).not.toBe(a);
   });
 });
 

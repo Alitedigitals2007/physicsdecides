@@ -16,6 +16,7 @@ interface Template {
 const VARIABLES: Record<string, string[]> = {
   magic_link: ['{{link}}', '{{app_name}}'],
   accreditation: ['{{election_name}}', '{{link}}', '{{app_name}}'],
+  voting_link: ['{{election_name}}', '{{link}}', '{{app_name}}'],
   officer_invitation: ['{{role}}', '{{link}}', '{{app_name}}'],
 };
 
@@ -156,7 +157,7 @@ export default function EmailTemplates() {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-600">Communications</p>
             <h1 className="page-title">Email Templates</h1>
-            <p className="page-subtitle">Customise the emails sent for sign-in links, accreditation and officer invitations.</p>
+            <p className="page-subtitle">Customise the emails sent for sign-in links, voter accreditation, voter voting links and officer invitations.</p>
           </div>
         </div>
         <button onClick={startCreate} className="btn-primary shrink-0 self-start">
@@ -376,6 +377,18 @@ export default function EmailTemplates() {
                     />
                   )}
                 </div>
+
+                {form.type === 'accreditation' && (
+                  <p className="rounded-xl border border-brand-200 bg-brand-50/70 p-3 text-xs text-brand-800">
+                    This is the first email: it sends voters their accreditation link so they can accredit themselves.
+                    Voting links are sent later using the separate <code className="font-mono">voting_link</code> template.
+                  </p>
+                )}
+                {form.type === 'voting_link' && (
+                  <p className="rounded-xl border border-brand-200 bg-brand-50/70 p-3 text-xs text-brand-800">
+                    This is the separate election-day email sent only to accredited voters. It uses <code className="font-mono">{'{{link}}'}</code> as the voting link.
+                  </p>
+                )}
 
                 <div>
                   <label className="label">Plain text body (optional)</label>

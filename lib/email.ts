@@ -4,6 +4,7 @@ import { emailTemplates, emailEvents } from '../db/schema';
 import { eq } from 'drizzle-orm';
 import {
   DEFAULT_EMAIL_TEMPLATES,
+  EMAIL_TEMPLATE_TYPES,
   renderEmailTemplate,
   type EmailTemplateType,
 } from './email-templates';
@@ -61,6 +62,22 @@ async function logEmailEvent(params: {
     });
   } catch (err) {
     console.error('Failed to log email event', err);
+  }
+}
+
+export async function ensureDefaultEmailTemplates() {
+  const rows = await db.select({ type: emailTemplates.type }).from(emailTemplates);
+  const existingTypes = new Set(rows.map((row) => row.type));
+  for (const type of EMAIL_TEMPLATE_TYPES) {
+    if (existingTypes.has(type)) continue;
+    const def = DEFAULT_EMAIL_TEMPLATES[type];
+    await db.insert(emailTemplates).values({
+      type: def.type,
+      name: def.name,
+      subject: def.subject,
+      html_body: def.html_body,
+      text_body: def.text_body,
+    });
   }
 }
 

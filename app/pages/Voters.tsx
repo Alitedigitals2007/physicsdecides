@@ -21,7 +21,7 @@ const emptyForm: VoterForm = {
   departmental_identifier: '',
   level: '',
   class_group: '',
-  is_accredited: true,
+  is_accredited: false,
 };
 
 interface LinkResult {
@@ -62,15 +62,15 @@ function parseVoterLines(text: string) {
 
 function credentialStatus(voter: any) {
   const cred = voter.credential;
-  if (!cred) return { label: 'No link sent', tone: 'badge-neutral', link: null as string | null };
-  if (cred.status === 'used') return { label: 'Link used', tone: 'badge-success', link: null };
+  if (!cred) return { label: 'No accreditation link', tone: 'badge-neutral', link: null as string | null };
+  if (cred.status === 'used') return { label: 'Accreditation completed', tone: 'badge-success', link: null };
   if (cred.status === 'revoked') return { label: 'Revoked', tone: 'badge-danger', link: null };
   if (cred.status === 'expired' || new Date(cred.expires_at).getTime() <= Date.now()) {
     return { label: 'Link expired', tone: 'badge-warning', link: null };
   }
   if (cred.status === 'pending') {
     return {
-      label: 'Link ready',
+      label: 'Accreditation link ready',
       tone: 'badge-info',
       link: `${window.location.origin}/accreditation?token=${encodeURIComponent(cred.token)}`,
     };
@@ -103,6 +103,7 @@ export default function Voters() {
   const [bulkSendLinks, setBulkSendLinks] = useState(false);
   const [linkResults, setLinkResults] = useState<LinkResult[]>([]);
   const [linkSummary, setLinkSummary] = useState('');
+  const [linkTitle, setLinkTitle] = useState('Accreditation links');
   const formRef = useRef<HTMLFormElement>(null);
 
   const electionId = routeElectionId || selectedElection;
@@ -283,6 +284,7 @@ export default function Voters() {
         setError(`Skipped rows: ${res.skipped.slice(0, 6).map((s: any) => `#${s.row} ${s.reason}`).join('; ')}${res.skipped.length > 6 ? '…' : ''}`);
       }
       if (res.links?.length) {
+        setLinkTitle('Accreditation links');
         setLinkResults(res.links);
         setLinkSummary(`${res.links.length} accreditation link(s) generated • ${res.links.filter((l: any) => l.emailSent).length} email(s) sent`);
       }
@@ -331,7 +333,7 @@ export default function Voters() {
     }
   };
 
-  const sendSingle = async (voter: any) => {
+  const sendAccreditationLink = async (voter: any) => {
     setError('');
     setMessage('');
     setBusy(`send-${voter.id}`);
@@ -341,6 +343,7 @@ export default function Voters() {
         voter_id: voter.id,
         election_id: voter.election_id || electionId,
       });
+      setLinkTitle('Accreditation links');
       setLinkResults([
         { voterId: voter.id, full_name: voter.full_name, email: voter.email, link: res.link, emailSent: res.emailSent, reused: res.reused },
       ]);
@@ -353,7 +356,7 @@ export default function Voters() {
     }
   };
 
-  const sendLinks = async (mode: 'selected' | 'accredited' | 'everyone') => {
+  const sendAccreditationLinks = async (mode: 'selected' | 'all') => {
     setError('');
     setMessage('');
     setLinkResults([]);
@@ -363,22 +366,15 @@ export default function Voters() {
       setError('Select at least one voter first');
       return;
     }
-    setBusy(mode);
+    setBusy(mode === 'selected' ? 'accreditation-selected' : 'accreditation-all');
     try {
-      const action = mode === 'everyone' ? 'issue_bulk' : 'send_vote_links';
       const payload: Record<string, any> = {
-        action,
+        action: 'issue_bulk',
         election_id: electionId,
         auto_accredit: false,
         send_email: true,
       };
-      if (mode === 'selected') {
-        payload.ids = selectedIds;
-        payload.accredited_only = false;
-      }
-      if (mode === 'everyone') {
-        payload.accredited_only = false;
-      }
+      if (mode === 'selected') payload.ids = selectedIds;
       const res: any = await api.post('/accreditation', payload);
       const results = (res.issued || []).map((item: any) => ({
         voterId: item.voterId,
@@ -388,15 +384,95 @@ export default function Voters() {
         emailSent: item.emailSent,
         reused: item.reused,
       }));
+      setLinkTitle('Accreditation links');
       setLinkResults(results);
       const sentEmails = results.filter((r: LinkResult) => r.emailSent).length;
       setLinkSummary(
-        `${results.length} accreditation link(s) ready • ${sentEmails} email(s) sent${res.alreadyUsedCount ? ` • ${res.alreadyUsedCount} already voted` : ''}`
+        `${results.length} accreditation link(s) ready • ${sentEmails} email(s) sent${res.alreadyUsedCount ? ` • ${res.alreadyUsedCount} already accredited` : ''}`
       );
       if (mode === 'selected') setSelectedIds([]);
       load();
     } catch (err: any) {
       setError(err.data?.error || 'Could not generate accreditation links');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const sendVotingLink = async (voter: any) => {
+    setError('');
+    setMessage('');
+    setBusy(`vote-${voter.id}`);
+    try {
+      const res: any = await api.post('/accreditation', {
+        action: 'send_vote_links',
+        election_id: electionId,
+        ids: [voter.id],
+        send_email: true,
+      });
+      const results = (res.issued || []).map((item: any) => ({
+        voterId: item.voterId,
+        full_name: item.full_name,
+        email: item.email,
+        link: item.link,
+        emailSent: item.emailSent,
+        reused: item.reused,
+      }));
+      setLinkTitle('Voting links');
+      setLinkResults(results);
+      const sentEmails = results.filter((r: LinkResult) => r.emailSent).length;
+      setLinkSummary(
+        results.length
+          ? `Voting link ready for ${voter.full_name} • ${sentEmails ? 'email sent' : 'email not sent'}`
+          : res.alreadyVotedCount
+            ? `${voter.full_name} has already voted`
+            : 'No voting link was created'
+      );
+      load();
+    } catch (err: any) {
+      setError(err.data?.error || 'Could not send voting link');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const sendVotingLinks = async (mode: 'selected' | 'accredited') => {
+    setError('');
+    setMessage('');
+    setLinkResults([]);
+    setLinkSummary('');
+    if (!electionId) return;
+    if (mode === 'selected' && !selectedIds.length) {
+      setError('Select at least one voter first');
+      return;
+    }
+    setBusy(mode === 'selected' ? 'vote-selected' : 'vote-accredited');
+    try {
+      const payload: Record<string, any> = {
+        action: 'send_vote_links',
+        election_id: electionId,
+        send_email: true,
+      };
+      if (mode === 'selected') payload.ids = selectedIds;
+      const res: any = await api.post('/accreditation', payload);
+      const results = (res.issued || []).map((item: any) => ({
+        voterId: item.voterId,
+        full_name: item.full_name,
+        email: item.email,
+        link: item.link,
+        emailSent: item.emailSent,
+        reused: item.reused,
+      }));
+      setLinkTitle('Voting links');
+      setLinkResults(results);
+      const sentEmails = results.filter((r: LinkResult) => r.emailSent).length;
+      const parts = [`${results.length} voting link(s) ready`, `${sentEmails} email(s) sent`];
+      if (res.alreadyVotedCount) parts.push(`${res.alreadyVotedCount} already voted`);
+      setLinkSummary(parts.join(' • '));
+      if (mode === 'selected') setSelectedIds([]);
+      load();
+    } catch (err: any) {
+      setError(err.data?.error || 'Could not send voting links');
     } finally {
       setBusy('');
     }
@@ -434,16 +510,17 @@ export default function Voters() {
             <ArrowLeft className="h-4 w-4" /> {scoped ? 'Back to election' : 'Elections'}
           </Link>
           <h1 className="page-title mt-2">Voters &amp; Accreditation</h1>
-          <p className="page-subtitle">Bulk add voters, accredit by default, and send or resend accreditation links.</p>
+          <p className="page-subtitle">Bulk add voters, send accreditation links so they can accredit themselves, then send separate voting links to accredited voters when voting opens.</p>
         </div>
         {electionId && (
           <button
-            onClick={() => sendLinks('accredited')}
-            disabled={busy === 'accredited' || !stats.accredited}
+            onClick={() => sendVotingLinks('accredited')}
+            disabled={busy === 'vote-accredited' || !stats.accredited}
             className="btn-primary self-start"
+            title="Send voting links to all accredited voters (voting must be open)"
           >
-            {busy === 'accredited' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            Send vote links to all accredited
+            {busy === 'vote-accredited' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            Send voting links to all accredited
           </button>
         )}
       </div>
@@ -499,7 +576,7 @@ export default function Voters() {
         <div className="surface animate-fade-up border-brand-200 p-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="font-display text-sm font-bold text-ink-900">Accreditation links</h2>
+              <h2 className="font-display text-sm font-bold text-ink-900">{linkTitle}</h2>
               <p className="mt-0.5 text-xs text-ink-500">{linkSummary}</p>
             </div>
             <button onClick={() => setLinkResults([])} className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700" aria-label="Dismiss links">
@@ -634,19 +711,15 @@ export default function Voters() {
                     <input
                       type="checkbox"
                       checked={bulkAutoAccredit}
-                      onChange={(e) => {
-                        setBulkAutoAccredit(e.target.checked);
-                        if (!e.target.checked) setBulkSendLinks(false);
-                      }}
+                      onChange={(e) => setBulkAutoAccredit(e.target.checked)}
                       className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500/20"
                     />
-                    Accredit all by default
+                    Mark all as accredited by default
                   </label>
-                  <label className={`flex items-center gap-2 ${bulkAutoAccredit ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}>
+                  <label className="flex cursor-pointer items-center gap-2">
                     <input
                       type="checkbox"
                       checked={bulkSendLinks}
-                      disabled={!bulkAutoAccredit}
                       onChange={(e) => setBulkSendLinks(e.target.checked)}
                       className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500/20"
                     />
@@ -671,9 +744,26 @@ export default function Voters() {
                 {selectedIds.length > 0 && (
                   <>
                     <span className="text-xs font-semibold text-ink-500">{selectedIds.length} selected</span>
-                    <button onClick={() => sendLinks('selected')} disabled={busy === 'selected'} className="btn-secondary btn-sm">
-                      {busy === 'selected' ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                      Send links
+                    <button
+                      onClick={() => sendAccreditationLinks('selected')}
+                      disabled={busy === 'accreditation-selected'}
+                      className="btn-secondary btn-sm"
+                      title="Send accreditation links to selected voters"
+                    >
+                      {busy === 'accreditation-selected' ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+                      Accreditation links
+                    </button>
+                    <button
+                      onClick={() => sendVotingLinks('selected')}
+                      disabled={
+                        busy === 'vote-selected' ||
+                        !voters.some((v) => selectedIds.includes(v.id) && v.is_accredited)
+                      }
+                      className="btn-secondary btn-sm"
+                      title="Send voting links to selected accredited voters (voting must be open)"
+                    >
+                      {busy === 'vote-selected' ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                      Voting links
                     </button>
                     <button onClick={bulkDelete} disabled={busy === 'delete'} className="btn-danger btn-sm">
                       {busy === 'delete' ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
@@ -735,8 +825,13 @@ export default function Voters() {
                                     </button>
                                   )}
                                   {v.credential?.status !== 'used' && (
-                                    <button onClick={() => sendSingle(v)} disabled={busy === `send-${v.id}`} className="rounded-lg p-2 text-ink-500 hover:bg-brand-50 hover:text-brand-600" title="Send or resend accreditation link">
-                                      {busy === `send-${v.id}` ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                                    <button onClick={() => sendAccreditationLink(v)} disabled={busy === `send-${v.id}`} className="rounded-lg p-2 text-ink-500 hover:bg-brand-50 hover:text-brand-600" title="Send or resend accreditation link">
+                                      {busy === `send-${v.id}` ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+                                    </button>
+                                  )}
+                                  {v.is_accredited && (
+                                    <button onClick={() => sendVotingLink(v)} disabled={busy === `vote-${v.id}`} className="rounded-lg p-2 text-ink-500 hover:bg-brand-50 hover:text-brand-600" title="Send voting link (voting must be open)">
+                                      {busy === `vote-${v.id}` ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                                     </button>
                                   )}
                                   <button onClick={() => startEdit(v)} className="rounded-lg p-2 text-ink-500 hover:bg-ink-100 hover:text-ink-900" title="Edit voter">
@@ -774,9 +869,15 @@ export default function Voters() {
                         </div>
                         <div className="mt-3 flex flex-wrap gap-2 border-t border-ink-100 pt-3">
                           {v.credential?.status !== 'used' && (
-                            <button onClick={() => sendSingle(v)} disabled={busy === `send-${v.id}`} className="btn-secondary btn-sm">
+                            <button onClick={() => sendAccreditationLink(v)} disabled={busy === `send-${v.id}`} className="btn-secondary btn-sm">
                               {busy === `send-${v.id}` ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
-                              Send link
+                              Accreditation link
+                            </button>
+                          )}
+                          {v.is_accredited && (
+                            <button onClick={() => sendVotingLink(v)} disabled={busy === `vote-${v.id}`} className="btn-secondary btn-sm">
+                              {busy === `vote-${v.id}` ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                              Voting link
                             </button>
                           )}
                           {status.link && (
@@ -811,24 +912,25 @@ export default function Voters() {
       {electionId && tab === 'accreditation' && (
         <div className="space-y-5">
           <div className="surface animate-fade-up p-5 sm:p-6">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div className="max-w-2xl">
                 <h2 className="section-title flex items-center gap-2">
                   <ShieldCheck className="h-5 w-5 text-brand-600" /> Accreditation links
                 </h2>
                 <p className="mt-1.5 text-sm leading-relaxed text-ink-500">
-                  Voters added to this election are accredited by default. Send each person a single-use link to verify
-                  and access the ballot. Resending reuses an active link; expired links are regenerated automatically.
+                  Step 1: send each voter a single-use accreditation link so they can accredit themselves. No voting link
+                  is sent automatically when they complete accreditation. Resending reuses an active link; expired links
+                  are regenerated automatically.
                 </p>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row lg:flex-col xl:flex-row">
-                <button onClick={() => sendLinks('accredited')} disabled={busy === 'accredited' || !stats.accredited} className="btn-primary">
-                  {busy === 'accredited' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                  Send links to all accredited
-                </button>
-                <button onClick={() => sendLinks('everyone')} disabled={busy === 'everyone' || !stats.total} className="btn-secondary">
-                  {busy === 'everyone' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
-                  Accredit everyone &amp; send
+                <button
+                  onClick={() => sendAccreditationLinks('all')}
+                  disabled={busy === 'accreditation-all' || !stats.total}
+                  className="btn-primary"
+                >
+                  {busy === 'accreditation-all' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+                  Send accreditation links to all voters
                 </button>
               </div>
             </div>
@@ -838,13 +940,36 @@ export default function Voters() {
                 <p className="mt-1 font-display text-xl font-bold text-ink-900">{stats.accredited} / {stats.total}</p>
               </div>
               <div className="rounded-xl border border-ink-100 bg-ink-50/70 p-3.5">
-                <p className="text-xs font-medium text-ink-500">Active links ready</p>
+                <p className="text-xs font-medium text-ink-500">Accreditation links ready</p>
                 <p className="mt-1 font-display text-xl font-bold text-ink-900">{stats.pending}</p>
               </div>
               <div className="rounded-xl border border-ink-100 bg-ink-50/70 p-3.5">
                 <p className="text-xs font-medium text-ink-500">Completed accreditations</p>
                 <p className="mt-1 font-display text-xl font-bold text-ink-900">{stats.used}</p>
               </div>
+            </div>
+          </div>
+
+          <div className="surface animate-fade-up p-5 sm:p-6">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="max-w-2xl">
+                <h2 className="section-title flex items-center gap-2">
+                  <Send className="h-5 w-5 text-brand-600" /> Voting links (election day)
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-ink-500">
+                  Step 2: send the separate voting link only to voters who have completed accreditation. Voting links can
+                  be sent once the voting window is open. Voters who have already voted are skipped.
+                </p>
+              </div>
+              <button
+                onClick={() => sendVotingLinks('accredited')}
+                disabled={busy === 'vote-accredited' || !stats.accredited}
+                className="btn-primary"
+                title="Send voting links to all accredited voters (voting must be open)"
+              >
+                {busy === 'vote-accredited' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                Send voting links to all accredited
+              </button>
             </div>
           </div>
 
@@ -872,9 +997,15 @@ export default function Voters() {
                       </div>
                       <div className="mt-3 flex flex-wrap gap-2">
                         {v.credential?.status !== 'used' && (
-                          <button onClick={() => sendSingle(v)} disabled={busy === `send-${v.id}`} className="btn-secondary btn-sm">
-                            {busy === `send-${v.id}` ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                            {v.credential ? 'Resend link' : 'Send link'}
+                          <button onClick={() => sendAccreditationLink(v)} disabled={busy === `send-${v.id}`} className="btn-secondary btn-sm">
+                            {busy === `send-${v.id}` ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+                            {v.credential ? 'Resend accreditation link' : 'Send accreditation link'}
+                          </button>
+                        )}
+                        {v.is_accredited && (
+                          <button onClick={() => sendVotingLink(v)} disabled={busy === `vote-${v.id}`} className="btn-primary btn-sm">
+                            {busy === `vote-${v.id}` ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                            Send voting link
                           </button>
                         )}
                         {status.link && (

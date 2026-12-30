@@ -12,7 +12,7 @@ export default function Accreditation() {
   const token = searchParams.get('token');
   const [verified, setVerified] = useState(false);
   const [credential, setCredential] = useState<any>(null);
-  const [anon, setAnon] = useState<{ electionId: string; credential: string } | null>(null);
+  const [completed, setCompleted] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(Boolean(token));
   const [using, setUsing] = useState(false);
@@ -40,8 +40,8 @@ export default function Accreditation() {
     setUsing(true);
     setError('');
     try {
-      const res: any = await api.post('/accreditation', { action: 'use', credentialId: credential.credentialId });
-      setAnon({ electionId: res.electionId, credential: res.anonymousCredential });
+      await api.post('/accreditation', { action: 'use', credentialId: credential.credentialId });
+      setCompleted(true);
     } catch (err: any) {
       setError(err.data?.error || err.message || 'Could not accredit');
     } finally {
@@ -84,22 +84,23 @@ export default function Accreditation() {
               </span>
               <h1 className="mt-4 font-display text-xl font-bold text-ink-900">Invalid accreditation link</h1>
               <p className="mt-2 text-sm text-ink-500">
-                No accreditation token was provided. Open the link from your voting invitation email, or ask the election team to resend it.
+                No accreditation token was provided. Open the link from your accreditation email, or ask the election team to resend it.
               </p>
               <Link to="/" className="btn-secondary mt-6">Back to home</Link>
             </div>
-          ) : anon ? (
+          ) : completed ? (
             <div className="text-center">
               <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
                 <CheckCircle2 className="h-7 w-7" />
               </span>
               <h1 className="mt-4 font-display text-xl font-bold text-ink-900">Accreditation complete</h1>
               <p className="mt-2 text-sm leading-relaxed text-ink-500">
-                Your eligibility has been verified. You now have a one-time anonymous voting credential that is not linked to your identity.
+                Your eligibility has been verified and you are now accredited for{' '}
+                <strong className="text-ink-700">{election?.name}</strong>.
               </p>
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-ink-100 bg-ink-50/70 p-3 text-left text-xs text-ink-500">
                 <Lock className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" />
-                Your voting link has been emailed to you. Open it to access your secret ballot. This page no longer grants access to the ballot itself.
+                Your voting link is sent separately when voting opens. This accreditation link cannot be used to access the ballot itself.
               </div>
             </div>
           ) : loading ? (
@@ -125,8 +126,8 @@ export default function Accreditation() {
                 <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
                   <UserCheck className="h-7 w-7" />
                 </span>
-                <h1 className="mt-4 font-display text-xl font-bold text-ink-900">Verify your accreditation</h1>
-                <p className="mt-1.5 text-sm text-ink-500">Confirm your details before accessing the ballot.</p>
+                <h1 className="mt-4 font-display text-xl font-bold text-ink-900">Complete your accreditation</h1>
+                <p className="mt-1.5 text-sm text-ink-500">Confirm your details to accredit yourself for this election.</p>
               </div>
 
               <div className="mt-6 space-y-3 rounded-2xl border border-ink-100 bg-ink-50/60 p-4">
@@ -164,10 +165,10 @@ export default function Accreditation() {
 
               <button onClick={useCredential} disabled={using} className="btn-primary mt-5 w-full">
                 {using ? <RefreshCw className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-                {using ? 'Verifying...' : 'Verify & access ballot'}
+                {using ? 'Accrediting...' : 'Complete accreditation'}
               </button>
               <p className="mt-3 text-center text-[11px] leading-relaxed text-ink-400">
-                Verifying uses this link once and issues an anonymous ballot credential. Only one accreditation per voter is allowed.
+                This uses your accreditation link once. Only one accreditation per voter is allowed. Your voting link will be sent separately when voting opens.
               </p>
             </div>
           ) : null}

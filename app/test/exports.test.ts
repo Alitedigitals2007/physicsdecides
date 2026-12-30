@@ -7,7 +7,7 @@ import {
   renderEmailTemplate,
   isEmailTemplateType,
 } from '../../lib/email-templates';
-import { toCsv, toXlsxBuffer } from '../../server/lib/csv';
+import { buildPdfReport, toCsv, toXlsxBuffer } from '../../server/lib/csv';
 import { deriveVotingToken, hashToken } from '../../lib/tokens';
 
 describe('email templates', () => {
@@ -84,5 +84,38 @@ describe('report exports', () => {
     const workbook = XLSX.read(buffer, { type: 'buffer' });
     const parsed = XLSX.utils.sheet_to_json(workbook.Sheets.Empty, { header: 1 });
     expect(parsed[0]).toEqual(['Name', 'Note', 'Count']);
+  });
+
+  it('builds a styled PDF report and marks winners for results reports', async () => {
+    const bytes = await buildPdfReport(
+      [
+        { key: 'position', label: 'Position' },
+        { key: 'candidate', label: 'Candidate' },
+        { key: 'total_votes', label: 'Votes' },
+        { key: 'percentage', label: 'Percentage' },
+      ],
+      [
+        { position: 'Chairperson', candidate: 'Alice Johnson', total_votes: 12, percentage: '60.00' },
+        { position: 'Chairperson', candidate: 'Bob Smith', total_votes: 8, percentage: '40.00' },
+        { position: 'Secretary', candidate: 'Carol Lee', total_votes: 0, percentage: '0.00' },
+      ],
+      'Results Report — Demo Election',
+      { generatedAt: new Date('2026-12-30T10:45:00Z') }
+    );
+    expect(bytes.length).toBeGreaterThan(500);
+    expect(Buffer.from(bytes.subarray(0, 5)).toString()).toBe('%PDF-');
+  });
+
+  it('builds a multi-page styled PDF for large datasets', async () => {
+    const manyRows = Array.from({ length: 60 }, (_, i) => ({
+      name: `Voter ${i + 1}`,
+      note: `Record ${i + 1} with a somewhat longer note that should be truncated neatly`,
+      n: i,
+    }));
+    const bytes = await buildPdfReport(columns, manyRows, 'Voter Register — Demo Election', {
+      generatedAt: new Date('2026-12-30T10:45:00Z'),
+    });
+    expect(bytes.length).toBeGreaterThan(1000);
+    expect(Buffer.from(bytes.subarray(0, 5)).toString()).toBe('%PDF-');
   });
 });

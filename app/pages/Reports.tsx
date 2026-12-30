@@ -135,7 +135,20 @@ export default function Reports() {
 
   return (
     <div className="space-y-6">
-      <style>{`@media print { nav, .no-print { display: none !important; } body { background: white !important; } }`}</style>
+      <style>{`@media print {
+        nav, .no-print { display: none !important; }
+        body { background: white !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .surface { border: none !important; box-shadow: none !important; }
+        .data-table { min-width: 0 !important; width: 100% !important; }
+        .data-table thead th {
+          background: #1c3191 !important;
+          color: #ffffff !important;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        .data-table tbody tr:nth-child(even) { background: #f6f7fb !important; }
+        .data-table tbody td { color: #2f354d !important; }
+      }`}</style>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">

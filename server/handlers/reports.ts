@@ -234,6 +234,19 @@ async function buildElectionReport(
         .select()
         .from(certifiedResults)
         .where(eq(certifiedResults.election_id, electionId));
+      const positionOrder = new Map(positionList.map((p) => [p.id, p.display_order ?? 0]));
+      const sortedResults = [...resultList].sort((a, b) => {
+        const pa = a.position_id ? positionOrder.get(a.position_id) ?? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER;
+        const pb = b.position_id ? positionOrder.get(b.position_id) ?? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER;
+        if (pa !== pb) return pa - pb;
+        const voteDiff = Number(b.total_votes || 0) - Number(a.total_votes || 0);
+        if (voteDiff !== 0) return voteDiff;
+        const pctDiff = Number(b.percentage || 0) - Number(a.percentage || 0);
+        if (pctDiff !== 0) return pctDiff;
+        const aName = a.candidate_id ? candidateName.get(a.candidate_id) ?? '' : '';
+        const bName = b.candidate_id ? candidateName.get(b.candidate_id) ?? '' : '';
+        return aName.localeCompare(bName);
+      });
       return {
         title: `Results Report — ${election.name}`,
         columns: [
@@ -245,7 +258,7 @@ async function buildElectionReport(
           { key: 'certified_at', label: 'Certified At' },
           { key: 'published_at', label: 'Published At' },
         ],
-        rows: resultList.map((r) => ({
+        rows: sortedResults.map((r) => ({
           position: r.position_id ? positionName.get(r.position_id) ?? '' : '',
           candidate: r.candidate_id ? candidateName.get(r.candidate_id) ?? '' : '',
           total_votes: r.total_votes,

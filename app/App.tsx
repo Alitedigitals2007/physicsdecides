@@ -17,7 +17,6 @@ import Vote from './pages/Vote';
 import VerifyBallot from './pages/VerifyBallot';
 import Screening from './pages/Screening';
 import ScreeningDetail from './pages/ScreeningDetail';
-import Results from './pages/Results';
 import Officers from './pages/Officers';
 import BulkImport from './pages/BulkImport';
 import PublicElections from './pages/PublicElections';
@@ -79,7 +78,7 @@ function Shell() {
             <Route path="/voters/:id" element={<Voters />} />
             <Route path="/screening" element={<Screening />} />
             <Route path="/screening/:id" element={<ScreeningDetail />} />
-            <Route path="/results" element={<Results />} />
+            <Route path="/results" element={<Navigate to="/elections" replace />} />
             <Route path="/complaints" element={<Complaints />} />
             <Route path="/appeals" element={<Appeals />} />
             <Route path="/reports" element={<Reports />} />

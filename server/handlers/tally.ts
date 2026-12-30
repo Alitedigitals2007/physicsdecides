@@ -11,7 +11,7 @@ import {
   candidates,
 } from '../../db/schema';
 import { decryptBallot, decryptBallotWithPrivateKey, generateElectionKeyPair } from '../../lib/ballot';
-import { getVotingWindowState } from '../../lib/election-window';
+import { isElectionOver } from '../../lib/election-window';
 import {
   splitSecret,
   reconstructSecret,
@@ -119,8 +119,8 @@ export default async function handler(req: Req, res: Res) {
         if (!election_id) return json(res, 400, { error: 'election_id required' });
         const [election] = await db.select().from(elections).where(eq(elections.id, election_id));
         if (!election) return json(res, 404, { error: 'Election not found' });
-        if (LOCKED_STATUSES.includes(election.status)) {
-          return json(res, 400, { error: 'Election cannot be reopened once tallying has started' });
+        if (LOCKED_STATUSES.includes(election.status) || isElectionOver(election)) {
+          return json(res, 400, { error: 'Election cannot be reopened once voting has ended' });
         }
         const names: string[] = Array.isArray(body.trustees)
           ? body.trustees
@@ -303,13 +303,10 @@ export default async function handler(req: Req, res: Res) {
         if (!election_id) return json(res, 400, { error: 'election_id required' });
         const [election] = await db.select().from(elections).where(eq(elections.id, election_id));
         if (!election) return json(res, 404, { error: 'Election not found' });
-        if (election.status === 'voting') {
-          const windowState = getVotingWindowState(election);
-          if (windowState === 'open' || windowState === 'upcoming') {
-            return json(res, 400, {
-              error: 'Voting is still open for this election. Close voting (manually or when the window ends) before decrypting the tally.',
-            });
-          }
+        if (!isElectionOver(election)) {
+          return json(res, 400, {
+            error: 'Decryption is not available until after the election has ended. Close voting or wait for the voting window to end.',
+          });
         }
         const [tally] = await db
           .select()
@@ -478,6 +475,13 @@ export default async function handler(req: Req, res: Res) {
 
       if (action === 'certify_results') {
         if (!election_id) return json(res, 400, { error: 'election_id required' });
+        const [election] = await db.select().from(elections).where(eq(elections.id, election_id));
+        if (!election) return json(res, 404, { error: 'Election not found' });
+        if (!isElectionOver(election)) {
+          return json(res, 400, {
+            error: 'Results cannot be certified until after the election has ended.',
+          });
+        }
         const rows = await db
           .select()
           .from(certifiedResults)

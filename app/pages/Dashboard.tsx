@@ -94,7 +94,6 @@ export default function Dashboard() {
     { to: '/elections/new', label: 'New election', icon: Plus, show: true, primary: true },
     { to: '/elections', label: 'Elections', icon: Building2, show: true },
     { to: '/voters', label: 'Voters', icon: Users, show: true },
-    { to: '/results', label: 'Results', icon: Vote, show: true },
     { to: '/screening', label: 'Screening', icon: ClipboardList, show: isOwner },
     { to: '/officers', label: 'Officers', icon: UserPlus, show: isOwner },
     { to: '/email-templates', label: 'Email templates', icon: Mail, show: isOwner },
@@ -261,12 +260,13 @@ export default function Dashboard() {
             <div>
               <h2 className="font-display text-base font-bold text-ink-900">Trustee &amp; certification controls</h2>
               <p className="mt-1 text-sm text-ink-500">
-                Open voting, manage trustee key shares, decrypt the tally and certify results.
+                Open an election to manage trustee key shares, then decrypt results, review analysis and generate
+                reports on the election page once voting has ended.
               </p>
             </div>
           </div>
-          <Link to="/results" className="btn-secondary shrink-0">
-            Open Results &amp; Certification <ArrowRight className="h-4 w-4" />
+          <Link to="/elections" className="btn-secondary shrink-0">
+            Open an election <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
       )}

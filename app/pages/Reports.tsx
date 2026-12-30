@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDateTime } from '../lib/schedule';
@@ -6,17 +7,6 @@ import {
   BarChart3, Download, FileSpreadsheet, FileText, Loader2, Printer, Table2,
 } from 'lucide-react';
 
-const ELECTION_REPORTS = [
-  { value: 'summary', label: 'Election Summary' },
-  { value: 'candidates', label: 'Candidate Register' },
-  { value: 'voters', label: 'Voter Register' },
-  { value: 'accreditation', label: 'Accreditation Report' },
-  { value: 'turnout', label: 'Turnout Report' },
-  { value: 'results', label: 'Results Report' },
-  { value: 'complaints', label: 'Complaint Report' },
-  { value: 'incidents', label: 'Incident Report' },
-  { value: 'officers', label: 'Officer Activity' },
-];
 const SCREENING_REPORTS = [
   { value: 'summary', label: 'Screening Summary' },
   { value: 'applicants', label: 'Applicant Register' },
@@ -42,11 +32,8 @@ function displayValue(value: unknown) {
 export default function Reports() {
   const { user } = useAuth();
   const role = user?.role ?? '';
-  const canElection = role === 'platform_owner' || role === 'election_officer';
   const canScreening = role === 'platform_owner' || role === 'screening_officer';
 
-  const [mode, setMode] = useState<'election' | 'screening'>(canElection ? 'election' : 'screening');
-  const [elections, setElections] = useState<any[]>([]);
   const [exercises, setExercises] = useState<any[]>([]);
   const [targetId, setTargetId] = useState('');
   const [type, setType] = useState('summary');
@@ -57,31 +44,14 @@ export default function Reports() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (canElection) {
-      api.get('/elections').then((d: any) => setElections(d.elections || [])).catch(() => {});
-    }
     if (canScreening) {
       api.get('/screening').then((d: any) => setExercises(d.exercises || [])).catch(() => {});
     }
-  }, [canElection, canScreening]);
-
-  const options = mode === 'election' ? ELECTION_REPORTS : SCREENING_REPORTS;
-
-  const switchMode = (next: 'election' | 'screening') => {
-    setMode(next);
-    setType('summary');
-    setTargetId('');
-    setReport(null);
-    setGeneratedAt('');
-    setError('');
-  };
+  }, [canScreening]);
 
   const buildQuery = (format?: string, withTarget = true) => {
-    const params = new URLSearchParams({ type, scope: mode });
-    if (withTarget) {
-      if (mode === 'election') params.set('election_id', targetId);
-      else params.set('screening_exercise_id', targetId);
-    }
+    const params = new URLSearchParams({ type, scope: 'screening' });
+    if (withTarget) params.set('screening_exercise_id', targetId);
     if (format) params.set('format', format);
     return params.toString();
   };
@@ -89,7 +59,7 @@ export default function Reports() {
   const generate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetId) {
-      setError(mode === 'election' ? 'Select an election first' : 'Select a screening exercise first');
+      setError('Select a screening exercise first');
       return;
     }
     setGenerating(true);
@@ -133,6 +103,30 @@ export default function Reports() {
     }
   };
 
+  if (!canScreening) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+            <BarChart3 className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-600">Insights</p>
+            <h1 className="page-title">Screening Reports</h1>
+          </div>
+        </div>
+        <div className="surface p-8 text-center sm:p-10">
+          <p className="text-sm font-semibold text-ink-800">Election reports moved to each election page</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-500">
+            Open an election to manage decryption and generate its reports after the election has ended. This page is
+            only for screening reports.
+          </p>
+          <Link to="/elections" className="btn-primary mt-5">Go to elections</Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <style>{`@media print {
@@ -157,8 +151,10 @@ export default function Reports() {
           </span>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-600">Insights</p>
-            <h1 className="page-title">Reports</h1>
-            <p className="page-subtitle">Generate, export and print official election and screening reports.</p>
+            <h1 className="page-title">Screening Reports</h1>
+            <p className="page-subtitle">
+              Generate, export and print official screening reports. Election reports live on each election page.
+            </p>
           </div>
         </div>
       </div>
@@ -168,50 +164,20 @@ export default function Reports() {
       )}
 
       <form onSubmit={generate} className="no-print surface animate-fade-up space-y-4 p-5 sm:p-6">
-        {canElection && canScreening && (
-          <div>
-            <p className="label">Report family</p>
-            <div className="inline-flex w-full rounded-xl border border-ink-200 bg-ink-50 p-1 sm:w-auto">
-              <button
-                type="button"
-                onClick={() => switchMode('election')}
-                className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition sm:flex-none ${
-                  mode === 'election' ? 'bg-white text-brand-700 shadow-sm' : 'text-ink-500 hover:text-ink-800'
-                }`}
-              >
-                Election reports
-              </button>
-              <button
-                type="button"
-                onClick={() => switchMode('screening')}
-                className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition sm:flex-none ${
-                  mode === 'screening' ? 'bg-white text-brand-700 shadow-sm' : 'text-ink-500 hover:text-ink-800'
-                }`}
-              >
-                Screening reports
-              </button>
-            </div>
-          </div>
-        )}
-
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label className="label">{mode === 'election' ? 'Election' : 'Screening exercise'}</label>
+            <label className="label">Screening exercise</label>
             <select value={targetId} onChange={(e) => setTargetId(e.target.value)} className="input">
               <option value="">Select...</option>
-              {mode === 'election'
-                ? elections.map((el) => (
-                    <option key={el.id} value={el.id}>{el.name} ({el.status})</option>
-                  ))
-                : exercises.map((ex) => (
-                    <option key={ex.id} value={ex.id}>{ex.title} ({ex.state})</option>
-                  ))}
+              {exercises.map((ex) => (
+                <option key={ex.id} value={ex.id}>{ex.title} ({ex.state})</option>
+              ))}
             </select>
           </div>
           <div>
             <label className="label">Report type</label>
             <select value={type} onChange={(e) => setType(e.target.value)} className="input">
-              {options.map((o) => (
+              {SCREENING_REPORTS.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
             </select>
@@ -270,8 +236,8 @@ export default function Reports() {
           </span>
           <p className="mt-3 text-sm font-semibold text-ink-800">No report generated yet</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-ink-500">
-            Choose a target and report type, then click Generate to preview results. CSV and Excel downloads
-            are available once a target is selected.
+            Choose a screening exercise and report type, then click Generate to preview results. CSV, Excel and PDF
+            downloads are available once a target is selected.
           </p>
         </div>
       ) : (
@@ -284,9 +250,7 @@ export default function Reports() {
                 {generatedAt ? ` · generated ${formatDateTime(generatedAt)}` : ''}
               </p>
             </div>
-            <span className="badge-info self-start sm:self-auto">
-              {mode === 'election' ? 'Election' : 'Screening'}
-            </span>
+            <span className="badge-info self-start sm:self-auto">Screening</span>
           </div>
 
           {(report.columns || []).length === 0 || (report.rows || []).length === 0 ? (

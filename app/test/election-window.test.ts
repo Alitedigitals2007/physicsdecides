@@ -3,6 +3,7 @@ import {
   normalizeScheduleValue,
   validateElectionSchedule,
   getVotingWindowState,
+  isElectionOver,
   votingWindowMessage,
 } from '../../lib/election-window';
 
@@ -50,6 +51,21 @@ describe('election window helpers', () => {
     expect(getVotingWindowState({ starts_at: '2026-05-01T10:00:00Z', ends_at: '2026-05-01T12:00:00Z' }, now)).toBe('open');
     expect(getVotingWindowState({ ends_at: '2026-05-01T10:00:00Z' }, now)).toBe('ended');
     expect(getVotingWindowState({ starts_at: '2026-05-01T10:00:00Z', ends_at: '2026-05-01T11:00:00Z' }, now)).toBe('ended');
+  });
+
+  it('locks results until the election is over', () => {
+    const now = new Date('2026-05-01T11:00:00Z');
+    const window = { starts_at: '2026-05-01T10:00:00Z', ends_at: '2026-05-01T12:00:00Z' };
+    expect(isElectionOver({ status: 'draft', ...window }, now)).toBe(false);
+    expect(isElectionOver({ status: 'campaign', ...window }, now)).toBe(false);
+    expect(isElectionOver({ status: 'accreditation', ...window }, now)).toBe(false);
+    expect(isElectionOver({ status: 'voting', ...window }, now)).toBe(false);
+    expect(isElectionOver({ status: 'voting', ...window }, new Date('2026-05-01T12:00:00Z'))).toBe(true);
+    expect(isElectionOver({ status: 'voting', starts_at: '2026-05-01T10:00:00Z', ends_at: null }, now)).toBe(false);
+    expect(isElectionOver({ status: 'draft', ends_at: '2026-05-01T09:00:00Z' }, now)).toBe(false);
+    for (const status of ['tally', 'verification', 'certified', 'archived']) {
+      expect(isElectionOver({ status }, now)).toBe(true);
+    }
   });
 
   it('builds user-facing messages only for scheduled boundaries', () => {

@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import {
   UserCircle, Users, Building, ClipboardList, FileText, LogOut, LayoutDashboard,
-  CheckCircle2, UserPlus, Upload, MessageSquare, Scale, BarChart3, History,
+  UserPlus, Upload, MessageSquare, Scale, BarChart3, History,
   ShieldCheck, Bell, Mail, Archive, Menu, X, ChevronDown, Vote, Home as HomeIcon,
 } from 'lucide-react';
 
@@ -15,10 +15,9 @@ const allNavItems = [
   { path: '/candidates', label: 'Candidates', icon: Users, roles: ['platform_owner', 'election_officer'] },
   { path: '/voters', label: 'Voters', icon: UserCircle, roles: ['platform_owner', 'election_officer'] },
   { path: '/screening', label: 'Screening Centre', icon: FileText, roles: ['platform_owner', 'screening_officer'], primary: true },
-  { path: '/results', label: 'Results', icon: CheckCircle2, roles: ['platform_owner', 'election_officer'], primary: true },
   { path: '/complaints', label: 'Complaints', icon: MessageSquare, roles: ['platform_owner', 'election_officer', 'screening_officer'] },
   { path: '/appeals', label: 'Appeals', icon: Scale, roles: ['platform_owner', 'election_officer', 'screening_officer'] },
-  { path: '/reports', label: 'Reports', icon: BarChart3, roles: ['platform_owner', 'election_officer', 'screening_officer'] },
+  { path: '/reports', label: 'Screening Reports', icon: BarChart3, roles: ['platform_owner', 'screening_officer'] },
   { path: '/audit', label: 'Audit Logs', icon: History, roles: ['platform_owner'] },
   { path: '/archives', label: 'Archives', icon: Archive, roles: ['platform_owner', 'election_officer', 'screening_officer'] },
   { path: '/email-templates', label: 'Email Templates', icon: Mail, roles: ['platform_owner'] },

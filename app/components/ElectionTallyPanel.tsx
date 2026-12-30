@@ -1,14 +1,11 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
+import { isElectionOver } from '../../lib/election-window';
+import ElectionResults from './ElectionResults';
 import {
-  ArrowLeft, ShieldCheck, Copy, KeyRound, AlertTriangle, CheckCircle2,
-  RefreshCw, Vote, Lock, Unlock, Award, AlertCircle, Users,
+  AlertCircle, AlertTriangle, Award, CheckCircle2, Copy, KeyRound, Lock,
+  RefreshCw, ShieldCheck, Unlock, Users, Vote,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { getVotingWindowState } from '../../lib/election-window';
-import { useNow } from '../lib/useNow';
-import ElectionResults from '../components/ElectionResults';
 
 interface IssuedShare {
   trustee_name: string;
@@ -16,15 +13,29 @@ interface IssuedShare {
   share: string;
 }
 
-export default function Results() {
-  const { user } = useAuth();
-  const isOwner = user?.role === 'platform_owner';
+interface ElectionTallyPanelProps {
+  election: any;
+  positions: any[];
+  candidates: any[];
+  isOwner: boolean;
+  now: Date;
+  onElectionChange?: () => void;
+}
+
+export default function ElectionTallyPanel({
+  election,
+  positions,
+  candidates,
+  isOwner,
+  now,
+  onElectionChange,
+}: ElectionTallyPanelProps) {
+  const electionId = String(election?.id || '');
+  const ended = useMemo(() => isElectionOver(election, now), [election, now]);
+
   const [results, setResults] = useState<any[]>([]);
-  const [elections, setElections] = useState<any[]>([]);
-  const [positions, setPositions] = useState<any[]>([]);
-  const [candidates, setCandidates] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [electionId, setElectionId] = useState('');
+  const [resultsLoading, setResultsLoading] = useState(false);
+  const [resultsError, setResultsError] = useState('');
   const [tallyInfo, setTallyInfo] = useState<{
     tally: any | null;
     trustees: any[];
@@ -40,36 +51,6 @@ export default function Results() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const resultsRef = useRef<HTMLDivElement | null>(null);
-  const now = useNow(1000);
-
-  const load = useCallback(() => {
-    api
-      .get('/results')
-      .then((d: any) => {
-        setResults(d.results || []);
-        setLoading(false);
-      })
-      .catch((err: any) => {
-        setError(err.data?.error || 'Could not load results');
-        setLoading(false);
-      });
-    api
-      .get('/elections')
-      .then((d: any) => setElections(d.elections || []))
-      .catch(() => {});
-    api
-      .get('/positions')
-      .then((d: any) => setPositions(d.positions || []))
-      .catch(() => {});
-    api
-      .get('/candidates')
-      .then((d: any) => setCandidates(d.candidates || []))
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   const loadTally = useCallback(() => {
     if (!electionId) {
@@ -90,16 +71,55 @@ export default function Results() {
       .catch(() => setTallyInfo({ tally: null, trustees: [], ballotCount: 0 }));
   }, [electionId]);
 
+  const loadResults = useCallback(() => {
+    if (!electionId) {
+      setResults([]);
+      return;
+    }
+    setResultsLoading(true);
+    api
+      .get(`/results?election_id=${electionId}`)
+      .then((d: any) => {
+        setResults(d.results || []);
+        setResultsError('');
+      })
+      .catch((err: any) => {
+        setResults([]);
+        setResultsError(err.data?.error || 'Could not load results');
+      })
+      .finally(() => setResultsLoading(false));
+  }, [electionId]);
+
   useEffect(() => {
     loadTally();
     setIssuedShares([]);
+    setMessage('');
+    setError('');
+    setResultsError('');
   }, [loadTally]);
+
+  useEffect(() => {
+    if (ended) {
+      loadResults();
+    } else {
+      setResults([]);
+      setResultsError('');
+    }
+  }, [ended, loadResults]);
 
   const tally = async (action: string, extra: Record<string, any> = {}) => {
     setError('');
     setMessage('');
     if (!electionId) {
-      setError('Select an election first');
+      setError('Election is required');
+      return;
+    }
+    if (action === 'decrypt_tally' && !ended) {
+      setError('Decryption is not available until after the election has ended.');
+      return;
+    }
+    if (action === 'certify_results' && !ended) {
+      setError('Results cannot be certified until after the election has ended.');
       return;
     }
     if (action === 'close_voting' && !window.confirm('Close voting for this election? Voters will no longer be able to submit ballots.')) {
@@ -130,8 +150,9 @@ export default function Results() {
       } else {
         setMessage('Done.');
       }
-      load();
+      onElectionChange?.();
       loadTally();
+      if (ended || action === 'close_voting') loadResults();
       if (action === 'decrypt_tally') {
         window.setTimeout(() => {
           resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -171,66 +192,16 @@ export default function Results() {
     }
   };
 
-  const selectedElection = elections.find((e) => e.id === electionId);
-  const votingStillOpen =
-    !!selectedElection &&
-    (getVotingWindowState(selectedElection, now) === 'open' ||
-      getVotingWindowState(selectedElection, now) === 'upcoming');
   const thresholdMet =
     !!tallyInfo.tally?.threshold &&
     tallyInfo.trustees.filter((t) => t.has_submitted).length >= tallyInfo.tally.threshold;
-
-  const resultGroups = useMemo(() => {
-    const byElection = new Map<string, any[]>();
-    for (const row of results) {
-      const key = row.election_id || 'unknown';
-      const list = byElection.get(key) || [];
-      list.push(row);
-      byElection.set(key, list);
-    }
-    return Array.from(byElection.entries())
-      .map(([id, rows]) => ({
-        election:
-          elections.find((election) => election.id === id) || {
-            id,
-            name: 'Unknown election',
-          },
-        rows,
-      }))
-      .sort((a, b) => {
-        if (electionId) {
-          if (a.election.id === electionId && b.election.id !== electionId) return -1;
-          if (b.election.id === electionId && a.election.id !== electionId) return 1;
-        }
-        return String(a.election.name || '').localeCompare(String(b.election.name || ''));
-      });
-  }, [results, elections, electionId]);
+  const canCloseVoting = !['tally', 'verification', 'certified', 'archived'].includes(String(election?.status || ''));
+  const decryptDisabled =
+    Boolean(busy) || !ended || (tallyInfo.tally?.threshold ? !thresholdMet : false);
+  const certifyDisabled = Boolean(busy) || !ended;
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link to="/dashboard" className="link inline-flex items-center gap-1.5">
-          <ArrowLeft className="h-4 w-4" /> Dashboard
-        </Link>
-        <h1 className="page-title mt-2">Results &amp; Certification</h1>
-        <p className="page-subtitle">
-          {isOwner
-            ? 'Open voting, manage trustee key shares, decrypt the encrypted tally and certify departmental results.'
-            : 'View certified election results.'}
-        </p>
-      </div>
-
-      {message && (
-        <div className="animate-fade-up flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> {message}
-        </div>
-      )}
-      {error && (
-        <div className="animate-fade-up flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
-        </div>
-      )}
-
       {isOwner && (
         <div className="surface animate-fade-up space-y-5 p-5 sm:p-6">
           <div className="flex items-start gap-3">
@@ -239,7 +210,9 @@ export default function Results() {
             </span>
             <div>
               <h2 className="font-display text-lg font-bold text-ink-900">Tally controls</h2>
-              <p className="mt-0.5 text-sm text-ink-500">Run the certification workflow for a selected election.</p>
+              <p className="mt-0.5 text-sm text-ink-500">
+                Provision trustee keys before voting, then decrypt and certify after the election ends.
+              </p>
             </div>
           </div>
 
@@ -252,70 +225,86 @@ export default function Results() {
             </p>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="md:col-span-1">
-              <label className="label">Election</label>
-              <select value={electionId} onChange={(e) => setElectionId(e.target.value)} className="input">
-                <option value="">Select election...</option>
-                {elections.map((e) => (
-                  <option key={e.id} value={e.id}>{e.name} ({e.status})</option>
-                ))}
-              </select>
-            </div>
-            {selectedElection && (
-              <div className="flex flex-wrap items-end gap-2 md:col-span-2">
-                <button
-                  onClick={() => tally('close_voting')}
-                  disabled={Boolean(busy)}
-                  className="btn-secondary"
-                >
-                  {busy === 'close_voting' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
-                  Close voting
-                </button>
-                <button
-                  onClick={() => tally('decrypt_tally')}
-                  disabled={Boolean(busy) || (tallyInfo.tally?.threshold ? !thresholdMet : false) || votingStillOpen}
-                  className="btn-primary"
-                >
-                  {busy === 'decrypt_tally' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Unlock className="h-4 w-4" />}
-                  Decrypt tally
-                </button>
-                <button
-                  onClick={() => tally('certify_results')}
-                  disabled={Boolean(busy)}
-                  className="btn-dark"
-                >
-                  {busy === 'certify_results' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Award className="h-4 w-4" />}
-                  Certify results
-                </button>
-              </div>
-            )}
-          </div>
-
-          {electionId && (
-            <div className="grid grid-cols-2 gap-3 rounded-2xl border border-ink-100 bg-ink-50/60 p-4 sm:grid-cols-4">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Session</p>
-                <p className="mt-1 text-sm font-semibold capitalize text-ink-900">{tallyInfo.tally?.status ?? 'none'}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Ballots cast</p>
-                <p className="mt-1 text-sm font-semibold text-ink-900">{tallyInfo.ballotCount}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Threshold</p>
-                <p className="mt-1 text-sm font-semibold text-ink-900">{tallyInfo.tally?.threshold ?? '—'}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Shares submitted</p>
-                <p className="mt-1 text-sm font-semibold text-ink-900">
-                  {tallyInfo.trustees.filter((t) => t.has_submitted).length} / {tallyInfo.trustees.length}
-                </p>
-              </div>
+          {!ended && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-ink-200 bg-ink-50/70 px-3.5 py-3 text-xs leading-relaxed text-ink-600">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-ink-500" />
+              <p>
+                Decryption, results, analysis and reports are locked until after the election has ended.
+                Close voting or wait for the voting window to finish.
+              </p>
             </div>
           )}
 
-          {selectedElection && (!tallyInfo.tally || tallyInfo.tally.status === 'provisioned') && tallyInfo.ballotCount === 0 && !selectedElection.ballot_public_key && (
+          {message && (
+            <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> {message}
+            </div>
+          )}
+          {error && (
+            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {canCloseVoting && (
+              <button
+                onClick={() => tally('close_voting')}
+                disabled={Boolean(busy)}
+                className="btn-secondary"
+              >
+                {busy === 'close_voting' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
+                Close voting
+              </button>
+            )}
+            <button
+              onClick={() => tally('decrypt_tally')}
+              disabled={decryptDisabled}
+              title={!ended ? 'Available after the election ends' : undefined}
+              className="btn-primary"
+            >
+              {busy === 'decrypt_tally' ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : !ended ? (
+                <Lock className="h-4 w-4" />
+              ) : (
+                <Unlock className="h-4 w-4" />
+              )}
+              Decrypt tally
+            </button>
+            <button
+              onClick={() => tally('certify_results')}
+              disabled={certifyDisabled}
+              title={!ended ? 'Available after the election ends' : undefined}
+              className="btn-dark"
+            >
+              {busy === 'certify_results' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Award className="h-4 w-4" />}
+              Certify results
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 rounded-2xl border border-ink-100 bg-ink-50/60 p-4 sm:grid-cols-4">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Session</p>
+              <p className="mt-1 text-sm font-semibold capitalize text-ink-900">{tallyInfo.tally?.status ?? 'none'}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Ballots cast</p>
+              <p className="mt-1 text-sm font-semibold text-ink-900">{tallyInfo.ballotCount}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Threshold</p>
+              <p className="mt-1 text-sm font-semibold text-ink-900">{tallyInfo.tally?.threshold ?? '—'}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Shares submitted</p>
+              <p className="mt-1 text-sm font-semibold text-ink-900">
+                {tallyInfo.trustees.filter((t) => t.has_submitted).length} / {tallyInfo.trustees.length}
+              </p>
+            </div>
+          </div>
+
+          {(!tallyInfo.tally || tallyInfo.tally.status === 'provisioned') && tallyInfo.ballotCount === 0 && !election.ballot_public_key && (
             <div className="space-y-4 border-t border-ink-100 pt-5">
               <h3 className="flex items-center gap-2 font-display text-base font-bold text-ink-900">
                 <KeyRound className="h-4 w-4 text-brand-600" /> Open voting &amp; provision trustee key shares
@@ -401,7 +390,7 @@ export default function Results() {
               {!thresholdMet && tallyInfo.tally?.status !== 'decrypted' && (
                 <p className="rounded-xl border border-ink-100 bg-ink-50/60 px-3.5 py-2.5 text-xs text-ink-500">
                   {tallyInfo.trustees.filter((t) => t.has_submitted).length} of {tallyInfo.tally.threshold} required
-                  shares submitted. Decrypt Tally unlocks when the threshold is met.
+                  shares submitted. Decrypt Tally unlocks when the threshold is met and the election has ended.
                 </p>
               )}
             </div>
@@ -453,29 +442,44 @@ export default function Results() {
               Preliminary tallies appear right after decryption and become final once certified.
             </p>
           </div>
-          <span className="badge-neutral">{resultGroups.length} election{resultGroups.length === 1 ? '' : 's'}</span>
+          <span className={ended ? 'badge-success' : 'badge-warning'}>
+            {ended ? <CheckCircle2 className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
+            {ended ? 'Unlocked' : 'Locked until election ends'}
+          </span>
         </div>
 
-        {loading ? (
+        {!ended ? (
+          <div className="p-8 text-center sm:p-10">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-ink-100 text-ink-400">
+              <Lock className="h-5 w-5" />
+            </span>
+            <p className="mt-3 text-sm font-semibold text-ink-800">Results are locked</p>
+            <p className="mx-auto mt-1 max-w-md text-sm text-ink-500">
+              Decryption, preliminary results and certification become available here only after the election has ended.
+            </p>
+          </div>
+        ) : resultsLoading ? (
           <div className="p-5 sm:p-6">
             <div className="h-36 animate-pulse rounded-xl bg-ink-100/60" />
           </div>
-        ) : resultGroups.length ? (
-          <div className="space-y-6 bg-ink-50/50 p-4 sm:p-6">
-            {resultGroups.map(({ election, rows }) => (
-              <ElectionResults
-                key={election.id}
-                election={election}
-                positions={positions}
-                candidates={candidates}
-                results={rows}
-              />
-            ))}
+        ) : resultsError ? (
+          <div className="p-8 text-center">
+            <AlertCircle className="mx-auto h-7 w-7 text-red-400" />
+            <p className="mt-2 text-sm text-red-600">{resultsError}</p>
+          </div>
+        ) : results.length ? (
+          <div className="bg-ink-50/50 p-4 sm:p-6">
+            <ElectionResults
+              election={election}
+              positions={positions}
+              candidates={candidates}
+              results={results}
+            />
           </div>
         ) : (
           <div className="p-10 text-center">
             <Award className="mx-auto h-8 w-8 text-ink-300" />
-            <p className="mt-2 text-sm text-ink-500">No results yet. Decrypt a tally to see results here.</p>
+            <p className="mt-2 text-sm text-ink-500">No results yet. Decrypt the tally to see results here.</p>
           </div>
         )}
       </div>

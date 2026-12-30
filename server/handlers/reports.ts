@@ -25,6 +25,7 @@ import {
 } from '../../db/schema';
 import { auditLog } from '../../lib/audit';
 import { eq, and, inArray, desc } from 'drizzle-orm';
+import { isElectionOver } from '../../lib/election-window';
 
 interface ReportColumn {
   key: string;
@@ -658,6 +659,11 @@ export default async function handler(req: Req, res: Res) {
         if (!electionId) return json(res, 400, { error: 'election_id is required' });
         const [election] = await db.select().from(elections).where(eq(elections.id, electionId));
         if (!election) return json(res, 404, { error: 'Election not found' });
+        if (!isElectionOver(election)) {
+          return json(res, 400, {
+            error: 'Election reports are not available until after the election has ended.',
+          });
+        }
         table = await buildElectionReport(type as ElectionReportType, electionId, election);
         targetId = electionId;
       }

@@ -7,6 +7,9 @@ import {
 } from 'lucide-react';
 import { describeElectionTimer, toDateTimeLocalValue, localInputToIso, formatDateRange } from '../lib/schedule';
 import { useNow } from '../lib/useNow';
+import { useAuth } from '../context/AuthContext';
+import ElectionTallyPanel from '../components/ElectionTallyPanel';
+import ElectionReportsPanel from '../components/ElectionReportsPanel';
 
 const STATUSES = ['draft', 'registration', 'nomination', 'screening', 'campaign', 'accreditation', 'voting', 'tally', 'verification', 'certified', 'archived'];
 
@@ -27,12 +30,16 @@ const STATUS_STYLES: Record<string, string> = {
 export default function ElectionDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isOwner = user?.role === 'platform_owner';
   const [election, setElection] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('draft');
   const [isPublic, setIsPublic] = useState(false);
   const [startsAt, setStartsAt] = useState('');
   const [endsAt, setEndsAt] = useState('');
+  const [positions, setPositions] = useState<any[]>([]);
+  const [candidates, setCandidates] = useState<any[]>([]);
   const [counts, setCounts] = useState({ positions: 0, candidates: 0, voters: 0, accredited: 0 });
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -55,10 +62,14 @@ export default function ElectionDetail() {
         setIsPublic(Boolean(el?.is_public));
         setStartsAt(toDateTimeLocalValue(el?.starts_at));
         setEndsAt(toDateTimeLocalValue(el?.ends_at));
+        const positionList = positionsRes.positions || [];
+        const candidateList = candidatesRes.candidates || [];
         const voterList = votersRes.voters || [];
+        setPositions(positionList);
+        setCandidates(candidateList);
         setCounts({
-          positions: (positionsRes.positions || []).length,
-          candidates: (candidatesRes.candidates || []).length,
+          positions: positionList.length,
+          candidates: candidateList.length,
           voters: voterList.length,
           accredited: voterList.filter((v: any) => v.is_accredited).length,
         });
@@ -179,7 +190,7 @@ export default function ElectionDetail() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="election-page-noprint flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <Link to="/elections" className="link inline-flex items-center gap-1.5">
             <ArrowLeft className="h-4 w-4" /> All elections
@@ -209,15 +220,15 @@ export default function ElectionDetail() {
       </div>
 
       {message && (
-        <div className="animate-fade-up flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div className="election-page-noprint animate-fade-up flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
           <CheckCircle2 className="h-4 w-4 shrink-0" /> {message}
         </div>
       )}
       {error && (
-        <div className="animate-fade-up rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+        <div className="election-page-noprint animate-fade-up rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
       )}
 
-      <div className="surface animate-fade-up relative overflow-hidden p-5 sm:p-6">
+      <div className="election-page-noprint surface animate-fade-up relative overflow-hidden p-5 sm:p-6">
         <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-brand-100/70 blur-3xl" />
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
@@ -264,7 +275,7 @@ export default function ElectionDetail() {
         </div>
       </div>
 
-      <div>
+      <div className="election-page-noprint">
         <div className="mb-3 flex items-end justify-between">
           <div>
             <h2 className="section-title">Setup checklist</h2>
@@ -302,7 +313,20 @@ export default function ElectionDetail() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1.25fr_0.75fr]">
+      <div className="election-page-noprint">
+        <ElectionTallyPanel
+          election={election}
+          positions={positions}
+          candidates={candidates}
+          isOwner={isOwner}
+          now={now}
+          onElectionChange={load}
+        />
+      </div>
+
+      <ElectionReportsPanel election={election} now={now} />
+
+      <div className="election-page-noprint grid gap-6 lg:grid-cols-[1.25fr_0.75fr]">
         <div className="surface p-5 sm:p-6">
           <div className="flex items-center gap-2">
             <Settings2 className="h-4 w-4 text-brand-600" />

@@ -211,12 +211,30 @@ export default function ElectionResults({
           const seats = Math.max(1, Number(position.seats) || 1);
           const positiveRows = positionRows.filter((row) => Number(row.total_votes || 0) > 0);
           const winnerIds = new Set<string>();
+          let positionTie = false;
           if (positiveRows.length > 0) {
-            const cutoffIndex = Math.min(seats, positiveRows.length) - 1;
-            const cutoff = Number(positiveRows[cutoffIndex].total_votes || 0);
-            for (const row of positiveRows) {
-              if (Number(row.total_votes || 0) >= cutoff && row.candidate_id) {
-                winnerIds.add(row.candidate_id);
+            const topVotes = Number(positiveRows[0].total_votes || 0);
+            const topCount = positiveRows.filter(
+              (row) => Number(row.total_votes || 0) === topVotes
+            ).length;
+            // Two or more candidates sharing the top vote count → tie, no winner declared
+            if (topCount > 1) {
+              positionTie = true;
+            } else {
+              const cutoffIndex = Math.min(seats, positiveRows.length) - 1;
+              const cutoff = Number(positiveRows[cutoffIndex].total_votes || 0);
+              const tiedAtCutoff = positiveRows.filter(
+                (row) => Number(row.total_votes || 0) === cutoff
+              ).length;
+              // Tie at the cutoff boundary for multi-seat positions → no winner declared
+              if (tiedAtCutoff > 1 && cutoffIndex + tiedAtCutoff > seats) {
+                positionTie = true;
+              } else {
+                for (const row of positiveRows) {
+                  if (Number(row.total_votes || 0) >= cutoff && row.candidate_id) {
+                    winnerIds.add(row.candidate_id);
+                  }
+                }
               }
             }
           }
@@ -232,6 +250,11 @@ export default function ElectionResults({
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {positionTie && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
+                      <Award className="h-3 w-3" /> Tie — no winner
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
                     Undecided: {undecidedVotes}
                   </span>

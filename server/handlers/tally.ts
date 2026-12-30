@@ -309,11 +309,21 @@ export default async function handler(req: Req, res: Res) {
             error: 'Decryption is not available until after the election has ended. Close voting or wait for the voting window to end.',
           });
         }
-        const [tally] = await db
+        // Ensure a tally session exists; create one if missing so decryption always has a record
+        let [tally] = await db
           .select()
           .from(tallySessions)
           .where(eq(tallySessions.election_id, election_id));
-        if (!tally) return json(res, 400, { error: 'No tally session' });
+        if (!tally) {
+          [tally] = await db
+            .insert(tallySessions)
+            .values({ election_id, status: 'closed', closed_at: new Date() })
+            .returning();
+          await db
+            .update(elections)
+            .set({ status: 'tally' })
+            .where(eq(elections.id, election_id));
+        }
 
         const ballotList = await db
           .select()

@@ -144,10 +144,13 @@ export default function PublicElection() {
               if (voteDiff !== 0) return voteDiff;
               return Number(a.display_order ?? 0) - Number(b.display_order ?? 0);
             });
+          const topVotes = Number(candidateResults[0]?.total_votes || 0);
+          const topCount = candidateResults.filter(
+            (r: any) => Number(r.total_votes || 0) === topVotes
+          ).length;
+          const positionTie = topVotes > 0 && topCount > 1;
           const topResultId =
-            candidateResults.length > 0 && Number(candidateResults[0]?.total_votes || 0) > 0
-              ? candidateResults[0]?.candidate_id
-              : null;
+            topVotes > 0 && !positionTie ? candidateResults[0]?.candidate_id : null;
           return (
             <section key={p.id} className="surface animate-fade-up overflow-hidden" style={{ animationDelay: `${index * 50}ms` }}>
               <div className="border-b border-ink-100 bg-ink-50/60 px-5 py-4 sm:px-6">
@@ -157,6 +160,11 @@ export default function PublicElection() {
                     {p.description && <p className="mt-1 text-sm text-ink-500">{p.description}</p>}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {positionTie && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
+                        <Award className="h-3 w-3" /> Tie — no winner
+                      </span>
+                    )}
                     {pResults.length > 0 && (
                       <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
                         Undecided: {undecidedVotes}

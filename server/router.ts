@@ -20,6 +20,7 @@ import publicHandler from './handlers/public';
 import publicComplaints from './handlers/public-complaints';
 import publicAppeals from './handlers/public-appeals';
 import complaintManagers from './handlers/complaint-managers';
+import voterComplaints from './handlers/voter-complaints';
 import reports from './handlers/reports';
 import results from './handlers/results';
 import screening from './handlers/screening';
@@ -56,6 +57,7 @@ const handlers: Record<string, (req: Req, res: Res) => Promise<void> | void> = {
   'public-complaints': publicComplaints,
   'public-appeals': publicAppeals,
   'complaint-managers': complaintManagers,
+  'voter-complaints': voterComplaints,
   'reports': reports,
   'results': results,
   'screening': screening,

@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import {
   Users, ClipboardList, ArrowLeft, ShieldCheck, CheckCircle2, Circle, Clock3,
   Image as ImageIcon, UserCheck, Settings2, ExternalLink, Timer, CalendarClock, Save, Trash2, Copy, Check,
-  Award, BellRing, Mail,
+  Award, BellRing, Mail, X, Loader2, Plus,
 } from 'lucide-react';
 import { describeElectionTimer, toDateTimeLocalValue, localInputToIso, formatDateRange } from '../lib/schedule';
 import { useNow } from '../lib/useNow';
@@ -49,6 +49,7 @@ export default function ElectionDetail() {
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedPublic, setCopiedPublic] = useState(false);
+  const [voterComplaintForm, setVoterComplaintForm] = useState<any>(null);
   const now = useNow(1000);
 
   const load = useCallback(() => {
@@ -198,19 +199,6 @@ export default function ElectionDetail() {
     },
   ];
 
-  const complaintLinks = [
-    {
-      title: 'Complaints (public view)',
-      url: `${window.location.origin}/public/complaints?election_id=${id}`,
-      label: 'Voter complaint link',
-    },
-    {
-      title: 'Appeals',
-      url: `${window.location.origin}/public/appeals`,
-      label: 'Public appeals list',
-    },
-  ];
-
   if (loading) {
     return (
       <div className="space-y-4">
@@ -272,7 +260,7 @@ export default function ElectionDetail() {
       {/* Timer + live dashboard side by side */}
       <div className="election-page-noprint grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <div className="surface animate-fade-up relative overflow-hidden p-5 sm:p-6 lg:col-span-2">
-          <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-brand-100/70 blur-3xl" />
+          <div className="pointer-events-none absolute -right-10 -top-16 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
           <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-brand-600">
@@ -337,6 +325,117 @@ export default function ElectionDetail() {
             </p>
           </div>
         )}
+
+        {/* Voter complaint submission section */}
+        {voterComplaintForm && (
+          <div className="election-page-noprint surface animate-fade-up p-5 sm:p-6">
+            <div className="flex items-center gap-2 mb-3">
+              <Mail className="h-4 w-4 text-brand-600" />
+              <h2 className="font-display text-sm font-bold text-ink-900">Submit complaint</h2>
+            </div>
+            <form onSubmit={async (e) => {
+              e.preventDefault();
+              setSaving(true);
+              setError('');
+              try {
+                await api.post('/voter-complaints', {
+                  election_id: id,
+                  email: voterComplaintForm.email,
+                  credential: voterComplaintForm.credential,
+                  title: voterComplaintForm.title,
+                  description: voterComplaintForm.description,
+                  category: voterComplaintForm.category,
+                  name: voterComplaintForm.name,
+                });
+                
+                setMessage('Complaint submitted successfully!');
+                setVoterComplaintForm(null);
+              } catch (err: any) {
+                setError(err.data?.error || 'Could not submit complaint');
+              } finally {
+                setSaving(false);
+              }
+            }}>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+                <div className="md:col-span-2">
+                  <label className="label">Email (optional)</label>
+                  <input
+                    type="email"
+                    value={voterComplaintForm.email || ''}
+                    onChange={(e) => setVoterComplaintForm({ ...voterComplaintForm, email: e.target.value })}
+                    className="input"
+                    placeholder="officer@physics.edu"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="label">Credential (optional)</label>
+                  <input
+                    type="text"
+                    value={voterComplaintForm.credential || ''}
+                    onChange={(e) => setVoterComplaintForm({ ...voterComplaintForm, credential: e.target.value })}
+                    className="input"
+                    placeholder="token-hash"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="label">Name</label>
+                  <input
+                    type="text"
+                    value={voterComplaintForm.name || ''}
+                    onChange={(e) => setVoterComplaintForm({ ...voterComplaintForm, name: e.target.value })}
+                    className="input"
+                    placeholder="Your name"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="label">Title</label>
+                  <input
+                    type="text"
+                    value={voterComplaintForm.title || ''}
+                    onChange={(e) => setVoterComplaintForm({ ...voterComplaintForm, title: e.target.value })}
+                    className="input"
+                    placeholder="Brief summary"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="label">Description</label>
+                  <textarea
+                    value={voterComplaintForm.description || ''}
+                    onChange={(e) => setVoterComplaintForm({ ...voterComplaintForm, description: e.target.value })}
+                    className="input"
+                    placeholder="Describe the issue clearly"
+                    rows={3}
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="label">Category</label>
+                  <select
+                    value={voterComplaintForm.category || 'general'}
+                    onChange={(e) => setVoterComplaintForm({ ...voterComplaintForm, category: e.target.value })}
+                    className="input"
+                  >
+                    <option value="general">General</option>
+                    <option value="eligibility">Eligibility</option>
+                    <option value="voting">Voting</option>
+                    <option value="screening">Screening</option>
+                    <option value="conduct">Conduct</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+              </div>
+              <div className="mt-4 flex items-center gap-2">
+                <button type="submit" disabled={saving} className="btn-primary">
+                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                  {saving ? 'Submitting...' : 'Submit complaint'}
+                </button>
+                <button type="button" onClick={() => setVoterComplaintForm(null)} className="btn-secondary btn-sm">
+                  <X className="h-3.5 w-3.5" /> Cancel
+                </button>
+              </div>
+              {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
+            </form>
+          </div>
+        )}
       </div>
 
       <div className="election-page-noprint">
@@ -377,28 +476,50 @@ export default function ElectionDetail() {
         </div>
       </div>
 
-      {/* Governance: complaints & appeals with shareable links */}
       <div className="election-page-noprint grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {complaintLinks.map((link) => (
-          <div key={link.title} className="surface p-5 sm:p-6">
+        <div className="surface p-5 sm:p-6 flex flex-col justify-between">
+          <div>
             <div className="flex items-center gap-2 mb-2">
               <Mail className="h-4 w-4 text-brand-600" />
-              <h3 className="font-display text-sm font-bold text-ink-900">{link.title}</h3>
+              <h3 className="font-display text-sm font-bold text-ink-900">Voter complaint link</h3>
             </div>
-            <p className="mt-1 text-sm text-ink-500">Share this link with voters so they can see complaints and appeals for this election.</p>
-            <div className="mt-3 flex items-center gap-2 sm:flex-col sm:items-start">
-              <input
-                readOnly
-                value={link.url}
-                className="flex-1 input pl-9 pr-8 text-xs font-mono text-ink-600 border-ink-200"
-              />
-              <button type="button" onClick={() => navigator.clipboard.writeText(link.url)} className="btn-secondary btn-sm shrink-0">
-                Copy link
+            <p className="mt-1 text-sm text-ink-500">Share this link so voters can view public complaints and appeals for this election.</p>
+            <div className="mt-3 flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-lg border border-ink-200 bg-white px-3 py-2 text-xs text-ink-600 font-mono">
+                {`${window.location.origin}/public/complaints?election_id=${id}`}
+              </code>
+              <button type="button" onClick={copyComplaintsLink} className="btn-secondary btn-sm shrink-0">
+                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? 'Copied' : 'Copy link'}
               </button>
             </div>
-            <p className="mt-2 text-xs text-ink-400">{link.label}</p>
           </div>
-        ))}
+          <button
+            type="button"
+            onClick={() => setVoterComplaintForm({ title: '', description: '', category: 'general', email: '', name: '', credential: '' })}
+            className="btn-primary btn-sm mt-4 w-full"
+          >
+            <Plus className="h-3.5 w-3.5" /> File a complaint for this election
+          </button>
+        </div>
+        <div className="surface p-5 sm:p-6">
+          <div className="flex items-center gap-2 mb-2">
+            <Mail className="h-4 w-4 text-brand-600" />
+            <h3 className="font-display text-sm font-bold text-ink-900">Public appeals list</h3>
+          </div>
+          <p className="mt-1 text-sm text-ink-500">Voters can also track appeal outcomes on the public appeals page.</p>
+          <div className="mt-3 flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-lg border border-ink-200 bg-white px-3 py-2 text-xs text-ink-600 font-mono">
+              {`${window.location.origin}/public/appeals`}
+            </code>
+            <button type="button" onClick={() => navigator.clipboard.writeText(`${window.location.origin}/public/appeals`)} className="btn-secondary btn-sm shrink-0">
+              <Copy className="h-3.5 w-3.5" /> Copy link
+            </button>
+          </div>
+          <Link to={`/complaints?election_id=${id}`} className="btn-secondary btn-sm mt-4 w-full flex items-center justify-center gap-1.5">
+            <BellRing className="h-3.5 w-3.5" /> Manage complaints (admin)
+          </Link>
+        </div>
       </div>
 
       <div className="election-page-noprint">
@@ -499,7 +620,7 @@ export default function ElectionDetail() {
             </div>
           </dl>
           <Link to={`/elections/${id}/positions`} className="btn-secondary mt-5 w-full">
-            <ClipboardList className="h-4 w-4" /> Open positions &amp; candidates
+            <ClipboardList className="h-4 w-4" /> Open positions & candidates
           </Link>
         </div>
       </div>

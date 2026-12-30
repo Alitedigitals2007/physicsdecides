@@ -90,6 +90,12 @@ export default function Dashboard() {
   }
 
   const e = stats?.elections || {};
+  const v = stats?.voters || {};
+  const complaints = stats?.complaints || {};
+  const appealsData = stats?.appeals || {};
+  const turnout = v.registered ? Math.round((Number(v.voted || 0) / Number(v.registered)) * 100) : 0;
+  const liveElections = (stats?.live || []).filter((l: any) => l.status === 'voting');
+
   const quickActions = [
     { to: '/elections/new', label: 'New election', icon: Plus, show: true, primary: true },
     { to: '/elections', label: 'Elections', icon: Building2, show: true },
@@ -100,7 +106,7 @@ export default function Dashboard() {
   ].filter((a) => a.show);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm font-medium text-brand-600">Election management</p>
@@ -127,64 +133,86 @@ export default function Dashboard() {
           ))}
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-8">
-          <StatCard label="Total elections" value={e.total ?? '--'} icon={Building2} tone="brand" />
-          <StatCard label="Active elections" value={e.active ?? '--'} icon={ShieldAlert} tone="amber" />
-          <StatCard label="Registered voters" value={stats?.voters?.registered ?? '--'} icon={Users} tone="blue" />
-          <StatCard label="Accredited voters" value={stats?.voters?.accredited ?? '--'} icon={ClipboardList} tone="emerald" />
-          <StatCard label="Voted" value={stats?.voters?.voted ?? '--'} icon={CheckCircle2} tone="violet" />
-          <StatCard label="Yet to vote" value={stats?.voters?.yetToVote ?? '--'} icon={CalendarClock} tone="amber" />
-          <StatCard label="Open complaints" value={stats?.complaints?.open ?? '--'} icon={MessageSquare} tone="amber" />
-          <StatCard label="Open appeals" value={stats?.appeals?.open ?? '--'} icon={Gavel} tone="amber" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <SummaryCard
+            title="Elections"
+            value={e.total ?? '--'}
+            icon={Building2}
+            tone="brand"
+            detail={`${e.active ?? 0} active • ${e.upcoming ?? 0} upcoming`}
+            foot={`${e.draft ?? 0} draft • ${e.completed ?? 0} completed • ${e.archived ?? 0} archived`}
+            footerIcon={Archive}
+          />
+          <SummaryCard
+            title="Registered voters"
+            value={v.registered ?? '--'}
+            icon={Users}
+            tone="blue"
+            detail={`${v.accredited ?? 0} accredited • ${v.voted ?? 0} voted`}
+            foot={`${v.yetToVote ?? 0} yet to vote`}
+            footerIcon={CalendarClock}
+          />
+          <SummaryCard
+            title="Turnout"
+            value={`${turnout}%`}
+            icon={Vote}
+            tone="emerald"
+            detail={`${v.voted ?? 0} of ${v.registered ?? 0} voted`}
+            foot={`${v.yetToVote ?? 0} accredited yet to vote`}
+            footerIcon={CheckCircle2}
+          />
+          <SummaryCard
+            title="Complaints & appeals"
+            value={`${complaints.open ?? 0} / ${appealsData.open ?? 0}`}
+            icon={MessageSquare}
+            tone="amber"
+            detail={`${complaints.open ?? 0} open complaints`}
+            foot={`${appealsData.open ?? 0} open appeals`}
+            footerIcon={Gavel}
+          />
         </div>
       )}
 
-      {!loading && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <MiniStat label="Draft" value={e.draft ?? '--'} icon={FileText} />
-          <MiniStat label="Upcoming" value={e.upcoming ?? '--'} icon={CalendarClock} />
-          <MiniStat label="Completed" value={e.completed ?? '--'} icon={CheckCircle2} />
-          <MiniStat label="Archived" value={e.archived ?? '--'} icon={Archive} />
-        </div>
-      )}
-
-      {!loading && (stats?.live || []).filter((l: any) => l.status === 'voting').length > 0 && (
+      {!loading && liveElections.length > 0 && (
         <div className="surface animate-fade-up overflow-hidden">
-          <div className="flex items-center gap-2 border-b border-ink-100 px-5 py-4 sm:px-6">
-            <Vote className="h-4 w-4 text-brand-600" />
-            <div>
-              <h2 className="font-display text-base font-bold text-ink-900">Live voter turnout</h2>
-              <p className="mt-0.5 text-xs text-ink-500">Ongoing elections — updates every 15 seconds.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 px-5 py-4 sm:px-6">
+            <div className="flex items-center gap-2">
+              <Vote className="h-4 w-4 text-brand-600" />
+              <div>
+                <h2 className="font-display text-base font-bold text-ink-900">Live voter turnout</h2>
+                <p className="mt-0.5 text-xs text-ink-500">Ongoing elections — updates every 15 seconds.</p>
+              </div>
             </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Live
+            </span>
           </div>
-          <div className="divide-y divide-ink-100">
-            {(stats?.live || [])
-              .filter((l: any) => l.status === 'voting')
-              .map((el: any) => {
-                const pct = Math.min(100, Math.max(0, Number(el.turnoutPercent) || 0));
-                return (
-                  <div key={el.id} className="px-5 py-4 sm:px-6">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Link to={`/elections/${el.id}`} className="text-sm font-semibold text-ink-900 hover:text-brand-600">
-                        {el.name}
-                      </Link>
-                      <span className="font-display text-sm font-bold text-brand-700">{pct}% turnout</span>
-                    </div>
-                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-ink-100">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-brand-500 to-cyan-400 transition-all duration-700"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-500">
-                      <span><strong className="text-ink-800">{el.voted}</strong> voted</span>
-                      <span><strong className="text-ink-800">{el.yetToVote}</strong> accredited yet to vote</span>
-                      <span><strong className="text-ink-800">{el.accredited}</strong> accredited</span>
-                      <span><strong className="text-ink-800">{el.registered}</strong> registered</span>
-                    </div>
+          <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
+            {liveElections.map((el: any) => {
+              const pct = Math.min(100, Math.max(0, Number(el.turnoutPercent) || 0));
+              return (
+                <div key={el.id} className="rounded-2xl border border-ink-100 bg-ink-50/50 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Link to={`/elections/${el.id}`} className="text-sm font-semibold text-ink-900 hover:text-brand-600">
+                      {el.name}
+                    </Link>
+                    <span className="font-display text-sm font-bold text-brand-700">{pct}% turnout</span>
                   </div>
-                );
-              })}
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-ink-100">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-brand-500 to-cyan-400 transition-all duration-700"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+                    <LivePill label="Voted" value={el.voted} />
+                    <LivePill label="Yet to vote" value={el.yetToVote} />
+                    <LivePill label="Accredited" value={el.accredited} />
+                    <LivePill label="Registered" value={el.registered} />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -298,16 +326,35 @@ function StatCard({ label, value, icon: Icon, tone = 'brand' }: { label: string;
   );
 }
 
-function MiniStat({ label, value, icon: Icon }: { label: string; value: any; icon: any }) {
+function SummaryCard({
+  title, value, icon: Icon, tone = 'brand', detail, foot, footerIcon: FooterIcon,
+}: {
+  title: string; value: any; icon: any; tone?: string; detail: string; foot: string; footerIcon: any;
+}) {
   return (
-    <div className="surface flex items-center gap-3 p-3.5 sm:p-4">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink-100 text-ink-500">
-        <Icon className="h-4 w-4" />
-      </span>
-      <div className="min-w-0">
-        <p className="truncate text-[11px] font-medium text-ink-500">{label}</p>
-        <p className="font-display text-lg font-bold leading-tight text-ink-900">{value ?? '--'}</p>
+    <div className="surface animate-fade-up flex flex-col p-5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-xs font-medium text-ink-500">{title}</p>
+          <p className="mt-1 font-display text-3xl font-bold text-ink-900">{value}</p>
+        </div>
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${statTones[tone] || statTones.brand}`}>
+          <Icon className="h-5 w-5" />
+        </span>
       </div>
+      <p className="mt-3 text-xs font-medium text-ink-600">{detail}</p>
+      <p className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-400">
+        <FooterIcon className="h-3 w-3" /> {foot}
+      </p>
+    </div>
+  );
+}
+
+function LivePill({ label, value }: { label: string; value: any }) {
+  return (
+    <div className="rounded-xl bg-white px-2 py-2 shadow-sm">
+      <p className="font-display text-lg font-bold leading-tight text-ink-900">{value ?? 0}</p>
+      <p className="mt-0.5 truncate text-[10px] font-medium text-ink-500">{label}</p>
     </div>
   );
 }

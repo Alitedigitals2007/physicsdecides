@@ -120,6 +120,14 @@ export default async function handler(req: Req, res: Res) {
         return json(res, 200, { appeal });
       }
 
+      // DELETE an appeal by id
+      if (req.method === 'DELETE') {
+        const id = url.searchParams.get('id');
+        if (!id) return json(res, 400, { error: 'id is required' });
+        await db.delete(appeals).where(eq(appeals.id, id)).returning();
+        return json(res, 200, { ok: true });
+      }
+
       return json(res, 405, { error: 'Method not allowed' });
     });
   } catch (error) {

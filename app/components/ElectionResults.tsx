@@ -179,9 +179,6 @@ export default function ElectionResults({
       <div className="space-y-5 p-4 sm:p-6">
         {orderedPositions.map((position) => {
           const allPositionRows = rowsByPosition.get(position.id) || [];
-          const undecidedVotes = allPositionRows
-            .filter((row) => !row.candidate_id)
-            .reduce((sum, row) => sum + Number(row.total_votes || 0), 0);
           const positionRows = allPositionRows
             .filter((row) => Boolean(row.candidate_id))
             .slice()
@@ -194,6 +191,22 @@ export default function ElectionResults({
               const bName = candidateById.get(b.candidate_id || '')?.full_name || '';
               return aName.localeCompare(bName);
             });
+          const storedUndecidedRows = allPositionRows.filter((row) => !row.candidate_id);
+          let undecidedVotes = storedUndecidedRows.reduce(
+            (sum, row) => sum + Number(row.total_votes || 0),
+            0
+          );
+          if (
+            !storedUndecidedRows.length &&
+            stats?.ballotsCast !== undefined &&
+            Number(position.max_selections ?? 1) <= 1
+          ) {
+            const candidateVotes = positionRows.reduce(
+              (sum, row) => sum + Number(row.total_votes || 0),
+              0
+            );
+            undecidedVotes = Math.max(0, Number(stats.ballotsCast) - candidateVotes);
+          }
 
           const seats = Math.max(1, Number(position.seats) || 1);
           const positiveRows = positionRows.filter((row) => Number(row.total_votes || 0) > 0);

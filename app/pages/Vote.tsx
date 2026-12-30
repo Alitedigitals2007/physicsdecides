@@ -14,7 +14,7 @@ interface Position {
   description?: string;
   seats?: number;
   max_selections?: number | null;
-  allow_abstention: boolean;
+
 }
 
 interface Candidate {
@@ -118,7 +118,7 @@ export default function Vote() {
     }
     if (payload.length < data.positions.length) {
       const remaining = data.positions.length - payload.length;
-      if (!window.confirm(`${remaining} position${remaining === 1 ? ' has' : 's have'} no selection or abstention. Submit your ballot anyway?`)) {
+      if (!window.confirm(`${remaining} position${remaining === 1 ? ' has' : 's have'} no selection or undecided choice. Submit your ballot anyway?`)) {
         return;
       }
     }
@@ -303,7 +303,7 @@ export default function Vote() {
                 <h2 className="font-display text-lg font-bold text-ink-900">{position.name}</h2>
                 <span className="badge-info">
                   {abstain[position.id]
-                    ? 'Abstaining'
+                    ? 'Undecided'
                     : `${(selections[position.id] || []).length}/${position.max_selections ?? 1} selected`}
                 </span>
               </div>
@@ -412,38 +412,36 @@ export default function Vote() {
               </div>
             )}
 
-            {position.allow_abstention && (
-              <label
-                className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-3.5 transition sm:p-4 ${
-                  abstain[position.id]
-                    ? 'border-ink-400 bg-ink-50 ring-2 ring-ink-100'
-                    : 'border-ink-200 bg-white hover:border-ink-300'
+            <label
+              className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-3.5 transition sm:p-4 ${
+                abstain[position.id]
+                  ? 'border-ink-400 bg-ink-50 ring-2 ring-ink-100'
+                  : 'border-ink-200 bg-white hover:border-ink-300'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={!!abstain[position.id]}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setAbstain((a) => ({ ...a, [position.id]: checked }));
+                  if (checked) setSelections((prev) => ({ ...prev, [position.id]: [] }));
+                }}
+                className="sr-only"
+              />
+              <span
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition ${
+                  abstain[position.id] ? 'border-ink-700 bg-ink-700 text-white' : 'border-ink-300 bg-white text-transparent'
                 }`}
+                aria-hidden="true"
               >
-                <input
-                  type="checkbox"
-                  checked={!!abstain[position.id]}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setAbstain((a) => ({ ...a, [position.id]: checked }));
-                    if (checked) setSelections((prev) => ({ ...prev, [position.id]: [] }));
-                  }}
-                  className="sr-only"
-                />
-                <span
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition ${
-                    abstain[position.id] ? 'border-ink-700 bg-ink-700 text-white' : 'border-ink-300 bg-white text-transparent'
-                  }`}
-                  aria-hidden="true"
-                >
-                  <Check className="h-3.5 w-3.5" />
-                </span>
-                <div>
-                  <p className="text-sm font-semibold text-ink-900">Undecided (leave this position blank)</p>
-                  <p className="text-xs text-ink-500">No candidate is selected for this position.</p>
-                </div>
-              </label>
-            )}
+                <Check className="h-3.5 w-3.5" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-ink-900">Undecided</p>
+                <p className="text-xs text-ink-500">Leave this position blank — no candidate is selected for this position.</p>
+              </div>
+            </label>
           </div>
 
           <div className="flex items-center justify-between gap-2 border-t border-ink-100 px-5 py-4 sm:px-6">

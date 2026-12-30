@@ -1,9 +1,10 @@
 import { Req, Res } from '../lib/response';
 import { db } from '../../lib/db';
 import { json, handleError } from '../lib/response';
-import { elections, positions, candidates, certifiedResults, screeningExercises, screeningResults, screeningApplicants } from '../../db/schema';
-import { eq, and, inArray, desc } from 'drizzle-orm';
+import { elections, positions, candidates, certifiedResults, encryptedBallots, screeningExercises, screeningResults, screeningApplicants } from '../../db/schema';
+import { eq, and, inArray, desc, count } from 'drizzle-orm';
 import { syncElectionLifecycle } from '../../lib/lifecycle';
+import { ensureUndecidedResultRows } from '../lib/undecided';
 
 export default async function handler(req: Req, res: Res) {
   try {
@@ -87,6 +88,7 @@ export default async function handler(req: Req, res: Res) {
         name: positions.name,
         description: positions.description,
         seats: positions.seats,
+        max_selections: positions.max_selections,
         display_order: positions.display_order,
       })
       .from(positions)
@@ -124,13 +126,19 @@ export default async function handler(req: Req, res: Res) {
         )
       );
     if (certified.length) {
-      results = certified.map((r) => ({
+      const ballotCountRows = await db
+        .select({ count: count() })
+        .from(encryptedBallots)
+        .where(eq(encryptedBallots.election_id, electionId));
+      const ballotsCast = Number(ballotCountRows?.[0]?.count ?? 0);
+      const baseResults = certified.map((r) => ({
         position_id: r.position_id,
         candidate_id: r.candidate_id,
         total_votes: r.total_votes,
         percentage: r.percentage,
         state: r.state,
       }));
+      results = ensureUndecidedResultRows(electionId, baseResults, positionList, ballotsCast);
     }
 
     return json(res, 200, {

@@ -248,16 +248,7 @@ export default function Positions() {
               />
             </div>
           </div>
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-600">
-              <input
-                type="checkbox"
-                checked={form.allow_abstention}
-                onChange={(e) => setForm({ ...form, allow_abstention: e.target.checked })}
-                className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500/20"
-              />
-              Allow voters to abstain for this position
-            </label>
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
             <button type="submit" disabled={saving} className="btn-primary">
               {editingId ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
               {saving ? 'Saving...' : editingId ? 'Save position' : 'Add position'}
@@ -289,7 +280,7 @@ export default function Positions() {
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-500">
                             <span className="badge-info"><Layers className="h-3 w-3" /> {p.seats} seat{p.seats === 1 ? '' : 's'}</span>
                             <span className="badge-neutral">{postCandidates.length} candidate{postCandidates.length === 1 ? '' : 's'}</span>
-                            {p.allow_abstention && <span className="badge-neutral">Abstention allowed</span>}
+                            <span className="badge-neutral">Undecided allowed</span>
                           </div>
                         </div>
                       </div>

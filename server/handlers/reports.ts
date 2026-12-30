@@ -26,6 +26,7 @@ import {
 import { auditLog } from '../../lib/audit';
 import { eq, and, inArray, desc } from 'drizzle-orm';
 import { isElectionOver } from '../../lib/election-window';
+import { computeUndecidedByPosition } from '../lib/undecided';
 
 interface ReportColumn {
   key: string;
@@ -256,6 +257,11 @@ async function buildElectionReport(
       ];
 
       const candidateResults = resultList.filter((r) => Boolean(r.candidate_id));
+      const undecidedByPositionId = computeUndecidedByPosition(
+        resultList,
+        sortedPositions,
+        ballotList.length
+      );
       const undecidedByPosition: Record<string, number> = {};
       const orderedRows: Record<string, unknown>[] = [];
 
@@ -288,9 +294,13 @@ async function buildElectionReport(
         const undecidedRow = resultList.find(
           (r) => (r.position_id ?? '') === positionId && !r.candidate_id
         );
+        const undecidedVotes = undecidedRow
+          ? Number(undecidedRow.total_votes || 0)
+          : undecidedByPositionId.get(positionId);
+        if (positionLabel && undecidedVotes !== undefined) {
+          undecidedByPosition[positionLabel] = undecidedVotes;
+        }
         if (undecidedRow) {
-          const undecidedVotes = Number(undecidedRow.total_votes || 0);
-          if (positionLabel) undecidedByPosition[positionLabel] = undecidedVotes;
           orderedRows.push({
             position: positionLabel,
             candidate: 'Undecided',
@@ -301,8 +311,29 @@ async function buildElectionReport(
             published_at: undecidedRow.published_at,
             is_undecided: true,
           });
-        } else if (positionLabel) {
-          undecidedByPosition[positionLabel] = 0;
+        } else if (undecidedVotes !== undefined) {
+          const states = candidateRows.map((r) => String(r.state ?? '')).filter(Boolean);
+          const state =
+            states.length && states.every((s) => s === 'certified' || s === 'officially_declared')
+              ? states[0]
+              : states.includes('preliminary') || !states.length
+                ? 'preliminary'
+                : states[0];
+          const pct =
+            ballotList.length > 0
+              ? ((undecidedVotes / ballotList.length) * 100).toFixed(2)
+              : '0.00';
+          orderedRows.push({
+            position: positionLabel,
+            candidate: 'Undecided',
+            total_votes: undecidedVotes,
+            percentage: pct,
+            state,
+            certified_at: candidateRows[0]?.certified_at ?? null,
+            published_at: candidateRows[0]?.published_at ?? null,
+            is_undecided: true,
+            is_derived: true,
+          });
         }
       }
 

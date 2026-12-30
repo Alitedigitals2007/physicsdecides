@@ -147,9 +147,6 @@ export default async function handler(req: Req, res: Res) {
       const position = electionPositions.find((p) => p.id === sel.position_id);
       if (!position) return json(res, 400, { error: 'Invalid position in ballot' });
       if (sel.abstain) {
-        if (!position.allow_abstention) {
-          return json(res, 400, { error: `Abstention not allowed for ${position.name}` });
-        }
         continue;
       }
       if (!Array.isArray(sel.candidate_ids)) {

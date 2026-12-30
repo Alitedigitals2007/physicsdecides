@@ -2,9 +2,10 @@ import { Req, Res } from '../lib/response';
 import { db } from '../../lib/db';
 import { withAuth } from '../lib/auth';
 import { json, handleError, getBody } from '../lib/response';
-import { certifiedResults, elections } from '../../db/schema';
+import { certifiedResults, elections, positions, encryptedBallots } from '../../db/schema';
 import { isElectionOver } from '../../lib/election-window';
-import { eq, desc, inArray } from 'drizzle-orm';
+import { ensureUndecidedResultRows } from '../lib/undecided';
+import { eq, desc, inArray, count } from 'drizzle-orm';
 
 const NOT_AVAILABLE = 'Results are not available until after the election has ended.';
 
@@ -40,7 +41,19 @@ export default async function handler(req: Req, res: Res) {
             .from(certifiedResults)
             .where(eq(certifiedResults.election_id, electionId))
             .orderBy(desc(certifiedResults.created_at));
-          return json(res, 200, { results: list });
+          let results: Array<(typeof list)[number] | Record<string, unknown>> = list;
+          if (list.length) {
+            const [positionList, ballotCountRows] = await Promise.all([
+              db.select().from(positions).where(eq(positions.election_id, electionId)),
+              db
+                .select({ count: count() })
+                .from(encryptedBallots)
+                .where(eq(encryptedBallots.election_id, electionId)),
+            ]);
+            const ballotsCast = Number(ballotCountRows?.[0]?.count ?? 0);
+            results = ensureUndecidedResultRows(electionId, list, positionList, ballotsCast);
+          }
+          return json(res, 200, { results });
         }
         const electionList = await db.select().from(elections);
         const endedIds = electionList.filter((election) => isElectionOver(election)).map((election) => election.id);

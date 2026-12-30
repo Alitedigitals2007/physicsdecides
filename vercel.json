@@ -6,7 +6,7 @@
   "crons": [
     {
       "path": "/api/lifecycle",
-      "schedule": "* * * * *"
+      "schedule": "0 0 * * *"
     }
   ],
   "rewrites": [

@@ -35,20 +35,37 @@ export default async function handler(req: Req, res: Res) {
         .from(accreditationCredentials)
         .where(eq(accreditationCredentials.token, token));
       if (!cred) return json(res, 404, { error: 'Invalid credential' });
+      const [voter] = await db.select().from(voters).where(eq(voters.id, cred.voter_id));
+      const [election] = await db
+        .select()
+        .from(elections)
+        .where(eq(elections.id, cred.election_id));
+      // Re-opening or refreshing a completed accreditation link should show
+      // the completion state rather than an error.
+      if (cred.status === 'used') {
+        return json(res, 200, {
+          valid: false,
+          completed: true,
+          voter,
+          election,
+          credentialId: cred.id,
+        });
+      }
       if (cred.status !== 'pending') {
         return json(res, 400, { error: 'Credential already used or expired' });
       }
       if (new Date(cred.expires_at) < new Date()) {
         return json(res, 400, { error: 'Credential expired' });
       }
-      const [voter] = await db.select().from(voters).where(eq(voters.id, cred.voter_id));
-      const [election] = await db
-        .select()
-        .from(elections)
-        .where(eq(elections.id, cred.election_id));
       const history = await getVoterCredentialHistory(cred.voter_id, cred.election_id);
       if (history.some((c) => c.status === 'used')) {
-        return json(res, 400, { error: 'This voter has already accredited for this election' });
+        return json(res, 200, {
+          valid: false,
+          completed: true,
+          voter,
+          election,
+          credentialId: cred.id,
+        });
       }
       return json(res, 200, { valid: true, voter, election, credentialId: cred.id });
     }
@@ -62,8 +79,16 @@ export default async function handler(req: Req, res: Res) {
           .from(accreditationCredentials)
           .where(eq(accreditationCredentials.id, credentialId));
         if (!cred) return json(res, 404, { error: 'Credential not found' });
+        if (cred.status === 'used') {
+          return json(res, 200, {
+            ok: true,
+            accredited: true,
+            completed: true,
+            electionId: cred.election_id,
+          });
+        }
         if (cred.status !== 'pending') {
-          return json(res, 400, { error: 'Credential already used' });
+          return json(res, 400, { error: 'Credential is no longer valid' });
         }
         if (new Date(cred.expires_at) < new Date()) {
           return json(res, 400, { error: 'Credential expired' });

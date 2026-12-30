@@ -3,6 +3,7 @@ import { db } from '../../lib/db';
 import { json, handleError } from '../lib/response';
 import { elections, positions, candidates, certifiedResults, screeningExercises, screeningResults, screeningApplicants } from '../../db/schema';
 import { eq, and, inArray, desc } from 'drizzle-orm';
+import { syncElectionLifecycle } from '../../lib/lifecycle';
 
 export default async function handler(req: Req, res: Res) {
   try {
@@ -11,6 +12,10 @@ export default async function handler(req: Req, res: Res) {
     const electionId = url.searchParams.get('election_id');
 
     const screeningExerciseId = url.searchParams.get('screening_exercise_id');
+
+    if (!screeningExerciseId) {
+      await syncElectionLifecycle();
+    }
 
     if (!electionId && !screeningExerciseId) {
       const list = await db

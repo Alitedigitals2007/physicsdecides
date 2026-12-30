@@ -27,6 +27,9 @@ export default function Accreditation() {
         if (data.valid) {
           setCredential({ voter: data.voter, election: data.election, credentialId: data.credentialId });
           setVerified(true);
+        } else if (data.completed) {
+          setCredential({ voter: data.voter, election: data.election, credentialId: data.credentialId });
+          setCompleted(true);
         } else {
           setError(data.error || 'Invalid credential');
         }
